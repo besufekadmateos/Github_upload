@@ -1,6 +1,37 @@
-# GitHub Manager — v0.6.0
+# GitHub Manager — v0.9.0
 
-**Phase 6: Folder & ZIP upload to GitHub (Android)**
+**v0.9.0 adds single-file upload to a chosen path and a GitHub Actions workflow that builds the release APK** — see `BUILD_APK.md`.
+
+**v0.8.0 adds commit diffs and pull request review/merge** — tap a commit or a pull request in the repository tabs.
+
+**v0.7.0: Full repository management** — files, commits, branches, issues & PRs, repo settings, favorites and upload history, on top of the v0.6.0 folder/ZIP upload.
+
+## What's new in v0.7.0
+Open any repository and use the tabs:
+- **Overview** — stats, languages, topics, Star / Favorite / Share / Upload.
+- **Files** — browse folders on any branch, read files and the README, create, edit and delete files (each is one commit).
+- **Commits** — branch history, paged.
+- **Branches** — switch, create from the current branch, delete.
+- **Issues & PRs** — list, create and close/reopen issues; view pull requests.
+- **Settings** (admins) — rename, description, topics, visibility, default branch, archive, delete.
+
+Also: favorites, sorting and Forks/Favorites filters on the Repositories tab, upload history (Overview and Settings), default commit message, confirm-before-delete switch, API rate-limit check.
+
+Deleting a repository needs GitHub's `delete_repo` scope, which is **not** requested by default. To enable it add `'delete_repo'` to `GITHUB_SCOPES` in `src/config/github.ts` and reconnect in Settings.
+
+## Quick start
+```bash
+cp .env.example .env     # then put your GitHub OAuth App Client ID in it
+npm install
+npx expo install --fix
+npm run typecheck
+npx expo start -c        # Expo Go: everything except ZIP upload
+```
+ZIP upload needs the development build (`npm run build:dev`, then `npm run start:dev`).
+
+---
+
+## v0.6.0 — Folder & ZIP upload to GitHub (Android)
 
 This release builds on v0.4.0 and preserves GitHub Device Flow authentication and the live repository manager. It adds Android folder selection, recursive file inspection, search, and safe file-exclusion controls.
 
