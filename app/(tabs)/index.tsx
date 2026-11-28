@@ -1,7 +1,7 @@
 import { Text, View, StyleSheet, Pressable } from 'react-native';
 import {
   ArrowRight, ArrowUpRight, GitBranch, Github, FolderOpen,
-  Plus, UploadCloud, Clock3, CircleCheck, Sparkles
+  Plus, FileUp, UploadCloud, Clock3, CircleCheck, Sparkles
 } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Screen } from '../../src/components/Screen';
@@ -9,6 +9,7 @@ import { SectionTitle } from '../../src/components/SectionTitle';
 import { SurfaceCard } from '../../src/components/SurfaceCard';
 import { colors } from '../../src/theme/colors';
 import { useAuthStore } from '../../src/store/authStore';
+import { usePrefsStore } from '../../src/store/prefsStore';
 import { useQuery } from '@tanstack/react-query';
 import { getAuthenticatedRepositories } from '../../src/services/githubApi';
 
@@ -67,6 +68,10 @@ export default function Dashboard() {
     queryFn: () => getAuthenticatedRepositories(token as string, 1, 100),
     staleTime: 60_000
   });
+  const favorites = usePrefsStore((state) => state.favorites);
+  const recentRepos = usePrefsStore((state) => state.recentRepos);
+  const history = usePrefsStore((state) => state.history);
+  const openRepo = (fullName: string) => { const [owner, repo] = fullName.split('/'); router.push({ pathname: '/repository/[owner]/[name]', params: { owner, name: repo } }); };
   const repositoryCount = repositoriesQuery.data ? `${repositoriesQuery.data.items.length}${repositoriesQuery.data.hasNextPage ? '+' : ''}` : (repositoriesQuery.isPending && isConnected ? '…' : '—');
   return (
     <Screen>
@@ -104,14 +109,26 @@ export default function Dashboard() {
       </View>
       <View style={styles.metrics}>
         <Metric icon={<Github color={colors.accent} size={18} />} value={repositoryCount} label="Repositories" tint={colors.accent} />
-        <Metric icon={<FolderOpen color={colors.success} size={18} />} value="—" label="Projects" tint={colors.success} />
-        <Metric icon={<GitBranch color={colors.warning} size={18} />} value="—" label="Branches" tint={colors.warning} />
+        <Metric icon={<FolderOpen color={colors.success} size={18} />} value={String(favorites.length)} label="Favorites" tint={colors.success} />
+        <Metric icon={<GitBranch color={colors.warning} size={18} />} value={String(history.length)} label="Uploads" tint={colors.warning} />
       </View>
+
+      {favorites.length || recentRepos.length ? (
+        <>
+          <SectionTitle title={favorites.length ? 'Favorites & recent' : 'Recent repositories'} subtitle="Jump back into a repository." />
+          <View style={styles.actions}>
+            {[...favorites, ...recentRepos.filter((item) => !favorites.includes(item))].slice(0, 5).map((fullName) => (
+              <QuickAction key={fullName} icon={<Github color={colors.accent} size={19} />} title={fullName.split('/')[1]} subtitle={`${fullName.split('/')[0]}${favorites.includes(fullName) ? ' · favorite' : ''}`} onPress={() => openRepo(fullName)} tint={colors.accent} />
+            ))}
+          </View>
+        </>
+      ) : null}
 
       <SectionTitle title="Quick actions" subtitle="Jump straight into your workflow." />
       <View style={styles.actions}>
         <QuickAction icon={<Github color={colors.accent} size={19} />} title="Browse repositories" subtitle="Find and manage your GitHub repos" onPress={() => router.push('/repositories')} tint={colors.accent} />
         <QuickAction icon={<FolderOpen color={colors.success} size={19} />} title="Local project library" subtitle="Choose a project from your device" onPress={() => router.push('/projects')} tint={colors.success} />
+        <QuickAction icon={<FileUp color={colors.accent} size={19} />} title="Upload a single file" subtitle="Pick a file and choose its path" onPress={() => router.push('/upload-file')} tint={colors.accent} />
         <QuickAction icon={<Plus color={colors.warning} size={19} />} title="New upload" subtitle="Start preparing files for a commit" onPress={() => router.push('/upload')} tint={colors.warning} />
       </View>
 
@@ -119,15 +136,26 @@ export default function Dashboard() {
         <SectionTitle title="Recent activity" subtitle="Your latest workspace events." />
         <Clock3 color={colors.subtle} size={17} />
       </View>
-      <SurfaceCard style={styles.activity}>
-        <View style={styles.activityIcon}><CircleCheck color={colors.success} size={18} /></View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={styles.activityTitle}>GitHub repository manager ready</Text>
-          <Text style={styles.activityText}>Live repository browsing, search, filters and repository creation are available.</Text>
-        </View>
-        <Text style={styles.activityTime}>NOW</Text>
-      </SurfaceCard>
-      <Text style={styles.footer}>GITHUB MANAGER  •  VERSION 0.6.0</Text>
+      {history.length === 0 ? (
+        <SurfaceCard style={styles.activity}>
+          <View style={styles.activityIcon}><CircleCheck color={colors.success} size={18} /></View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.activityTitle}>No uploads yet</Text>
+            <Text style={styles.activityText}>Upload a folder or ZIP and it will be listed here.</Text>
+          </View>
+        </SurfaceCard>
+      ) : history.slice(0, 3).map((item) => (
+        <SurfaceCard key={item.id} style={styles.activity}>
+          <View style={styles.activityIcon}><CircleCheck color={item.failed ? colors.warning : colors.success} size={18} /></View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.activityTitle} numberOfLines={1}>{item.repo} · {item.branch}</Text>
+            <Text style={styles.activityText} numberOfLines={1}>{item.message} — {item.uploaded} file(s){item.failed ? `, ${item.failed} failed` : ''}</Text>
+          </View>
+          <Text style={styles.activityTime}>{new Date(item.at).toLocaleDateString()}</Text>
+        </SurfaceCard>
+      ))}
+      {history.length ? <Pressable onPress={() => router.push('/history')}><Text style={styles.allLink}>View all upload history</Text></Pressable> : null}
+      <Text style={styles.footer}>GITHUB MANAGER  •  VERSION 0.9.0</Text>
     </Screen>
   );
 }
@@ -171,5 +199,6 @@ const styles = StyleSheet.create({
   activityTitle: { color: colors.text, fontSize: 11, fontWeight: '800' },
   activityText: { color: colors.muted, fontSize: 10, lineHeight: 16 },
   activityTime: { color: colors.subtle, fontSize: 8, fontWeight: '900' },
+  allLink: { color: colors.accent, fontSize: 11, fontWeight: '800', textAlign: 'center' },
   footer: { color: colors.subtle, fontSize: 9, fontWeight: '700', textAlign: 'center', letterSpacing: 1.1, marginTop: 1 }
 });
