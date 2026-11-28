@@ -161,7 +161,7 @@ export default function Projects() {
 
       {error && !rootUri ? <View style={styles.errorBox}><AlertTriangle color={colors.warning} size={18} /><Text style={styles.errorText}>{error}</Text></View> : null}
       <View style={styles.privacy}><ShieldCheck color={colors.success} size={17} /><Text style={styles.privacyText}>Only the folder you select is scanned. To publish files, use Upload project on the Overview tab. Sensitive files and generated folders are excluded by default; you can review each entry.</Text></View>
-      <Text style={styles.footer}>LOCAL FOLDER BROWSER · V0.6.0</Text>
+      <Text style={styles.footer}>LOCAL FOLDER BROWSER · V0.9.0</Text>
     </Screen>
   );
 }
