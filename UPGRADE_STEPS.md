@@ -89,3 +89,35 @@ Added / changed:
 
 The ZIP service is loaded on demand, so folder upload also works in Expo Go; ZIP upload needs
 the development build from Step 2 (`npm run build:dev`, then `npm run start:dev`).
+
+## Step 6 — Fix: sub-folders were not scanned (folder upload)
+Problem: on Android, Expo's legacy `getInfoAsync` does not reliably report SAF (`content://`)
+folders as directories, so `src/`, `src/layout/`, … were skipped and only top-level files
+were found.
+
+Fix:
+- `src/utils/fsAdapters.ts` — SAF listing now detects folders in layers:
+  1. the new Expo FileSystem API (`Directory#list()`), which gets each entry's type from the
+     Android document provider (works in Expo Go and dev builds);
+  2. fallback: `getInfoAsync`, and when it doesn't say “directory”, the entry is probed with
+     `StorageAccessFramework.readDirectoryAsync` to see if it has children.
+  Children are checked to really belong to the folder being listed (path-escape protection),
+  with support for both path-style (`primary:Projects/App/src`) and opaque document ids.
+- `src/utils/projectScanner.ts` — scan result now also lists every `folders` entry and
+  `emptyFolders` (Git cannot store empty folders).
+- `src/services/localProjects.ts` — the Projects tab uses the same adapter, so it shows
+  sub-folders too (limits raised to 1,500 entries / 20 levels).
+
+No new dependencies. Works in Expo Go: `npx expo start -c`.
+
+## Step 7 — See the real folder structure before uploading
+- `src/components/FilePreviewList.tsx` — new **Folders** view (default): an indented,
+  collapsible tree (`src/` → `layout/` → `Header.tsx`) with “N of M files included” per
+  folder and a folder checkbox to include/exclude everything inside it. **Flat list** shows
+  full relative paths as before.
+- `src/screens/ProjectUploadScreen.tsx` — shows the sub-folder count, a live example of how
+  the deepest file will be named on GitHub (including the target folder prefix), and a note
+  about empty folders (Git doesn't store them). Folder checkboxes never switch on secrets or
+  default-excluded files — those still need to be included one by one.
+
+No new dependencies. Works in Expo Go: `npx expo start -c`.
