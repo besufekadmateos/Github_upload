@@ -2,23 +2,26 @@
   "expo": {
     "name": "GitHub Manager",
     "slug": "github-manager",
-    "version": "0.6.0",
+    "version": "0.9.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-document-picker"
+      "expo-document-picker",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true
     },
     "android": {
-      "package": "com.besufekad.githubmanager"
+      "package": "com.besufekad.githubmanager",
+      "versionCode": 9
     },
     "ios": {
       "bundleIdentifier": "com.besufekad.githubmanager"
-    }
+    },
+    "scheme": "githubmanager"
   }
 }
