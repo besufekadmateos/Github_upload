@@ -23,6 +23,10 @@ export type GitHubRepository = {
   pushed_at: string | null;
   size: number;
   topics?: string[];
+  archived?: boolean;
+  homepage?: string | null;
+  license?: { name: string } | null;
+  permissions?: { admin: boolean; push: boolean; pull: boolean };
   owner: { login: string; avatar_url: string; html_url: string };
 };
 
