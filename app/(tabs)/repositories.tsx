@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, TextInput, View, StyleSheet } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View, StyleSheet } from 'react-native';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Github, Search, Plus, LockKeyhole, Globe2, GitFork, Star, RefreshCw, ChevronRight, AlertCircle } from 'lucide-react-native';
+import { Github, Search, Plus, LockKeyhole, Globe2, GitFork, Star, RefreshCw, ChevronRight, AlertCircle, Heart } from 'lucide-react-native';
 import { Screen } from '../../src/components/Screen';
 import { SectionTitle } from '../../src/components/SectionTitle';
 import { EmptyState } from '../../src/components/EmptyState';
 import { colors } from '../../src/theme/colors';
 import { getAuthenticatedRepositories, formatRelativeDate } from '../../src/services/githubApi';
 import { useAuthStore } from '../../src/store/authStore';
+import { usePrefsStore, RepoSort } from '../../src/store/prefsStore';
 
- type Filter = 'all' | 'private' | 'public';
+ type Filter = 'all' | 'favorites' | 'private' | 'public' | 'forks';
 
 export default function Repositories() {
   const token = useAuthStore((state) => state.accessToken);
@@ -18,6 +19,10 @@ export default function Repositories() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const queryClient = useQueryClient();
+  const favorites = usePrefsStore((state) => state.favorites);
+  const toggleFavorite = usePrefsStore((state) => state.toggleFavorite);
+  const sort = usePrefsStore((state) => state.sort);
+  const setSort = usePrefsStore((state) => state.setSort);
 
   const repositoriesQuery = useInfiniteQuery({
     queryKey: ['github-repositories', token],
@@ -29,11 +34,23 @@ export default function Repositories() {
   });
 
   const repositories = useMemo(() => repositoriesQuery.data?.pages.flatMap((page) => page.items) ?? [], [repositoriesQuery.data]);
-  const filtered = useMemo(() => repositories.filter((repo) => {
-    const matchesQuery = `${repo.name} ${repo.full_name} ${repo.description ?? ''} ${repo.language ?? ''}`.toLowerCase().includes(query.trim().toLowerCase());
-    const matchesFilter = filter === 'all' || (filter === 'private' ? repo.private : !repo.private);
-    return matchesQuery && matchesFilter;
-  }), [repositories, query, filter]);
+  const filtered = useMemo(() => {
+    const list = repositories.filter((repo) => {
+      const matchesQuery = `${repo.name} ${repo.full_name} ${repo.description ?? ''} ${repo.language ?? ''} ${(repo.topics ?? []).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase());
+      const matchesFilter = filter === 'all' || (filter === 'private' ? repo.private : filter === 'public' ? !repo.private : filter === 'forks' ? repo.fork : favorites.includes(repo.full_name));
+      return matchesQuery && matchesFilter;
+    });
+    const sorters: Record<RepoSort, (a: typeof list[number], b: typeof list[number]) => number> = {
+      updated: (a, b) => new Date(b.pushed_at || b.updated_at).getTime() - new Date(a.pushed_at || a.updated_at).getTime(),
+      name: (a, b) => a.name.localeCompare(b.name),
+      stars: (a, b) => b.stargazers_count - a.stargazers_count
+    };
+    return [...list].sort((a, b) => {
+      const fa = favorites.includes(a.full_name) ? 0 : 1;
+      const fb = favorites.includes(b.full_name) ? 0 : 1;
+      return fa - fb || sorters[sort](a, b);
+    });
+  }, [repositories, query, filter, favorites, sort]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['github-repositories', token] });
 
@@ -57,11 +74,17 @@ export default function Repositories() {
             <Search color={colors.subtle} size={18} />
             <TextInput value={query} onChangeText={setQuery} placeholder="Search name, description, language..." placeholderTextColor={colors.subtle} style={styles.searchInput} />
           </View>
-          <View style={styles.filters}>
-            {(['all', 'private', 'public'] as const).map((item) => (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+            {(['all', 'favorites', 'private', 'public', 'forks'] as const).map((item) => (
               <Pressable key={item} onPress={() => setFilter(item)} style={[styles.filter, filter === item && styles.filterActive]}>
                 <Text style={[styles.filterText, filter === item && styles.filterTextActive]}>{item[0].toUpperCase() + item.slice(1)}</Text>
               </Pressable>
+            ))}
+          </ScrollView>
+          <View style={styles.sortRow}>
+            <Text style={styles.countText}>SORT</Text>
+            {(['updated', 'name', 'stars'] as const).map((item) => (
+              <Pressable key={item} onPress={() => setSort(item)} style={[styles.filter, sort === item && styles.filterActive]}><Text style={[styles.filterText, sort === item && styles.filterTextActive]}>{item === 'updated' ? 'Recent' : item === 'name' ? 'Name' : 'Stars'}</Text></Pressable>
             ))}
             <View style={styles.countPill}><Text style={styles.countText}>{filtered.length}{repositoriesQuery.hasNextPage ? '+' : ''} repos</Text></View>
           </View>
@@ -79,11 +102,13 @@ export default function Repositories() {
                   <View style={styles.repoTop}>
                     {repo.owner.avatar_url ? <Image source={{ uri: repo.owner.avatar_url }} style={styles.avatar} /> : <View style={styles.repoIcon}><Github color={colors.accent} size={18} /></View>}
                     <View style={{ flex: 1, gap: 3 }}><Text style={styles.repoName}>{repo.name}</Text><Text style={styles.repoOwner}>{repo.owner.login} · Updated {formatRelativeDate(repo.updated_at)}</Text></View>
-                    <ChevronRight color={colors.subtle} size={18} />
+                    <Pressable onPress={() => toggleFavorite(repo.full_name)} hitSlop={10}><Heart color={favorites.includes(repo.full_name) ? colors.danger : colors.subtle} fill={favorites.includes(repo.full_name) ? colors.danger : 'none'} size={17} /></Pressable><ChevronRight color={colors.subtle} size={18} />
                   </View>
                   <Text style={styles.repoDescription} numberOfLines={2}>{repo.description || 'No description provided.'}</Text>
                   <View style={styles.repoMeta}>
                     <View style={styles.metaItem}>{repo.private ? <LockKeyhole color={colors.muted} size={12} /> : <Globe2 color={colors.muted} size={12} />}<Text style={styles.metaText}>{repo.private ? 'Private' : 'Public'}</Text></View>
+                    {repo.fork ? <Text style={styles.metaText}>Fork</Text> : null}
+                    {repo.archived ? <Text style={[styles.metaText, { color: colors.warning }]}>Archived</Text> : null}
                     {repo.language ? <View style={styles.metaItem}><View style={styles.languageDot} /><Text style={styles.metaText}>{repo.language}</Text></View> : null}
                     <View style={styles.metaItem}><Star color={colors.warning} size={12} /><Text style={styles.metaText}>{repo.stargazers_count}</Text></View>
                     <View style={styles.metaItem}><GitFork color={colors.muted} size={12} /><Text style={styles.metaText}>{repo.forks_count}</Text></View>
@@ -95,7 +120,7 @@ export default function Repositories() {
           )}
         </>
       )}
-      <Text style={styles.footer}>LIVE DATA FROM THE GITHUB REST API · V0.6.0</Text>
+      <Text style={styles.footer}>LIVE DATA FROM THE GITHUB REST API · V0.9.0</Text>
     </Screen>
   );
 }
@@ -112,6 +137,7 @@ const styles = StyleSheet.create({
   filterActive: { backgroundColor: '#28345D', borderColor: '#586AAB' },
   filterText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   filterTextActive: { color: '#E1E5FF' },
+  sortRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   countPill: { marginLeft: 'auto', paddingHorizontal: 9, paddingVertical: 7, backgroundColor: colors.surfaceRaised, borderRadius: 20 },
   countText: { color: colors.subtle, fontSize: 9, fontWeight: '800' },
   repoCard: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 17, padding: 14, gap: 11 },
