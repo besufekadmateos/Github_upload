@@ -3,14 +3,17 @@ import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '../src/store/authStore';
+import { usePrefsStore } from '../src/store/prefsStore';
 
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
   const hydrateAuth = useAuthStore((state) => state.hydrate);
+  const hydratePrefs = usePrefsStore((state) => state.hydrate);
 
   useEffect(() => {
     void hydrateAuth();
-  }, [hydrateAuth]);
+    void hydratePrefs();
+  }, [hydrateAuth, hydratePrefs]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -20,6 +23,10 @@ export default function RootLayout() {
         <Stack.Screen name="repository/create" options={{ headerShown: true, title: 'Create repository' }} />
         <Stack.Screen name="repository/[owner]/[name]" options={{ headerShown: true, title: 'Repository' }} />
         <Stack.Screen name="upload/index" options={{ headerShown: true, title: 'Upload project' }} />
+        <Stack.Screen name="upload-file" options={{ headerShown: true, title: 'Upload a file' }} />
+        <Stack.Screen name="commit" options={{ headerShown: true, title: 'Commit' }} />
+        <Stack.Screen name="pull" options={{ headerShown: true, title: 'Pull request' }} />
+        <Stack.Screen name="history" options={{ headerShown: true, title: 'Upload history' }} />
       </Stack>
     </QueryClientProvider>
   );
