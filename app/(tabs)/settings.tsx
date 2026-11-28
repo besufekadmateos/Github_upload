@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Pressable, Text, View, StyleSheet } from 'react-native';
-import { Github, LockKeyhole, Palette, Info, Bell, ShieldCheck, ChevronRight, LogOut, ExternalLink, CheckCircle2, CircleAlert, X } from 'lucide-react-native';
+import { ActivityIndicator, Alert, Image, Linking, Pressable, Switch, Text, TextInput, View, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { History, Gauge, Trash2, Github, LockKeyhole, Palette, Info, Bell, ShieldCheck, ChevronRight, LogOut, ExternalLink, CheckCircle2, CircleAlert, X } from 'lucide-react-native';
 import { Screen } from '../../src/components/Screen';
 import { SectionTitle } from '../../src/components/SectionTitle';
 import { colors } from '../../src/theme/colors';
 import { GITHUB_CLIENT_ID, GITHUB_DEVICE_VERIFICATION_URL, GITHUB_SCOPES } from '../../src/config/github';
 import { getGitHubUser, pollForDeviceAccessToken, requestDeviceAuthorization, type DeviceAuthorization } from '../../src/services/githubAuth';
 import { useAuthStore } from '../../src/store/authStore';
+import { usePrefsStore } from '../../src/store/prefsStore';
+import { getRateLimit } from '../../src/services/repoService';
 
 function SettingRow({ icon, title, detail, last = false }: { icon: React.ReactNode; title: string; detail: string; last?: boolean }) {
   return (
@@ -31,6 +34,20 @@ export default function Settings() {
   const [deviceAuth, setDeviceAuth] = useState<DeviceAuthorization | null>(null);
   const [authStatus, setAuthStatus] = useState('');
   const attemptId = useRef(0);
+  const { defaultCommitMessage, setDefaultCommitMessage, confirmDestructive, setConfirmDestructive, history, clearHistory, favorites, resetAll } = usePrefsStore();
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const [rate, setRate] = useState('');
+
+  const checkRate = async () => {
+    if (!accessToken) return;
+    setRate('Checking…');
+    try {
+      const r = await getRateLimit(accessToken);
+      setRate(`${r.remaining} of ${r.limit} requests left · resets ${new Date(r.reset * 1000).toLocaleTimeString()}`);
+    } catch (err) {
+      setRate(err instanceof Error ? err.message : 'Could not check the limit.');
+    }
+  };
 
   useEffect(() => () => { attemptId.current += 1; }, []);
 
@@ -171,6 +188,23 @@ export default function Settings() {
 
       {error ? <View style={styles.errorBox}><CircleAlert color={colors.danger} size={16} /><Text style={styles.errorText}>{error}</Text></View> : null}
 
+      <Text style={styles.groupLabel}>WORKFLOW</Text>
+      <View style={styles.prefCard}>
+        <Text style={styles.rowTitle}>Default commit message</Text>
+        <TextInput value={defaultCommitMessage} onChangeText={setDefaultCommitMessage} placeholder="Update project files" placeholderTextColor={colors.subtle} style={styles.prefInput} />
+        <View style={styles.prefSwitch}>
+          <View style={{ flex: 1, gap: 3 }}><Text style={styles.rowTitle}>Confirm destructive actions</Text><Text style={styles.rowDetail}>Ask before deleting files and branches.</Text></View>
+          <Switch value={confirmDestructive} onValueChange={setConfirmDestructive} trackColor={{ false: colors.border, true: '#5364A6' }} thumbColor={confirmDestructive ? '#B4BEFF' : '#C5CCDA'} />
+        </View>
+      </View>
+      <View style={styles.group}>
+        <Pressable onPress={() => router.push('/history')}><SettingRow icon={<History color={colors.accent} size={18} />} title="Upload history" detail={`${history.length} saved upload${history.length === 1 ? '' : 's'} on this device`} /></Pressable>
+        <Pressable onPress={() => void checkRate()} disabled={!isConnected}><SettingRow icon={<Gauge color={colors.success} size={18} />} title="GitHub API usage" detail={rate || (isConnected ? 'Tap to check your remaining requests' : 'Connect GitHub to check')} last /></Pressable>
+      </View>
+      <Pressable onPress={() => Alert.alert('Reset app data?', `This clears ${favorites.length} favorite(s), upload history and preferences on this device. Your GitHub account stays connected.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: resetAll }])} style={styles.resetRow}>
+        <Trash2 color={colors.danger} size={14} /><Text style={styles.resetText}>Reset local app data</Text>
+      </Pressable>
+
       <Text style={styles.groupLabel}>PREFERENCES</Text>
       <View style={styles.group}>
         <SettingRow icon={<Palette color={colors.accent} size={18} />} title="Appearance" detail="Dark theme enabled" />
@@ -181,9 +215,9 @@ export default function Settings() {
       <View style={styles.group}>
         <SettingRow icon={<LockKeyhole color={colors.success} size={18} />} title="Credential storage" detail="Encrypted device storage (SecureStore)" />
         <SettingRow icon={<ShieldCheck color={colors.success} size={18} />} title="Permissions" detail="Profile and repository access" />
-        <SettingRow icon={<Info color={colors.muted} size={18} />} title="Application version" detail="GitHub Manager v0.6.0 • Expo SDK 54" last />
+        <SettingRow icon={<Info color={colors.muted} size={18} />} title="Application version" detail="GitHub Manager v0.9.0 • Expo SDK 54" last />
       </View>
-      <View style={styles.footerRow}><CheckCircle2 color={colors.success} size={14} /><Text style={styles.footer}>Device Flow authentication · v0.6.0</Text></View>
+      <View style={styles.footerRow}><CheckCircle2 color={colors.success} size={14} /><Text style={styles.footer}>Device Flow authentication · v0.9.0</Text></View>
     </Screen>
   );
 }
@@ -224,6 +258,11 @@ const styles = StyleSheet.create({
   disconnectText: { color: colors.danger, fontSize: 10, fontWeight: '800' },
   errorBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 12, borderRadius: 12, backgroundColor: '#351F2A', borderWidth: 1, borderColor: '#663443' },
   errorText: { color: '#FFC4CB', fontSize: 10, lineHeight: 15, flex: 1 },
+  prefCard: { backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 11 },
+  prefInput: { minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, paddingHorizontal: 11, color: colors.text, fontSize: 11 },
+  prefSwitch: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 },
+  resetRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingVertical: 6 },
+  resetText: { color: colors.danger, fontSize: 10, fontWeight: '800' },
   groupLabel: { color: colors.subtle, fontSize: 9, fontWeight: '900', letterSpacing: 1.5, marginBottom: -10, marginTop: 1 },
   group: { backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 15 },
