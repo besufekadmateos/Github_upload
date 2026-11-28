@@ -1,6 +1,6 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { AlertTriangle, CloudUpload, FileArchive, FolderOpen, FolderUp, GitBranch, Lock, X } from 'lucide-react-native';
 import { Screen } from '../components/Screen';
 import { SurfaceCard } from '../components/SurfaceCard';
@@ -8,6 +8,7 @@ import { FilePreviewList } from '../components/FilePreviewList';
 import { UploadProgress, UploadResultCard } from '../components/UploadProgress';
 import { colors } from '../theme/colors';
 import { useAuthStore } from '../store/authStore';
+import { usePrefsStore } from '../store/prefsStore';
 import { formatFileSize } from '../services/localProjects';
 import type { GitHubRepository } from '../services/githubApi';
 import {
@@ -35,6 +36,11 @@ const STRATEGIES: Array<{ value: UploadStrategy; label: string }> = [
 
 export default function ProjectUploadScreen() {
   const token = useAuthStore((state) => state.accessToken);
+  const { repo: presetRepo } = useLocalSearchParams<{ repo?: string }>();
+  const addHistory = usePrefsStore((state) => state.addHistory);
+  const favorites = usePrefsStore((state) => state.favorites);
+  const recentRepos = usePrefsStore((state) => state.recentRepos);
+  const presetApplied = useRef(false);
 
   // Source + scan
   const [source, setSource] = useState<Source | null>(null);
@@ -64,6 +70,7 @@ export default function ProjectUploadScreen() {
   const [cancelling, setCancelling] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const preparedZipRef = useRef<PreparedZipProject | null>(null);
+  const selectRepoRef = useRef<(item: GitHubRepository) => Promise<void>>(async () => undefined);
 
   const summary = useMemo(() => summarizeScan(files), [files]);
   const uploading = progress !== null;
@@ -84,7 +91,17 @@ export default function ProjectUploadScreen() {
     let active = true;
     setReposLoading(true);
     listUploadableRepositories(token)
-      .then((items) => { if (active) setRepos(items.filter((item) => (item as { permissions?: { push?: boolean } }).permissions?.push !== false)); })
+      .then((items) => {
+        if (!active) return;
+        const writable = items.filter((item) => (item as { permissions?: { push?: boolean } }).permissions?.push !== false);
+        const rank = (fullName: string) => (favorites.includes(fullName) ? 0 : recentRepos.includes(fullName) ? 1 : 2);
+        writable.sort((a, b) => rank(a.full_name) - rank(b.full_name));
+        setRepos(writable);
+        if (presetRepo && !presetApplied.current) {
+          const match = writable.find((item) => item.full_name.toLowerCase() === presetRepo.toLowerCase());
+          if (match) { presetApplied.current = true; void selectRepoRef.current(match); }
+        }
+      })
       .catch((error) => { if (active) setDestError(describeError(error).message); })
       .finally(() => { if (active) setReposLoading(false); });
     return () => { active = false; };
@@ -182,6 +199,8 @@ export default function ProjectUploadScreen() {
     }
   };
 
+  selectRepoRef.current = selectRepo;
+
   const runUpload = async (subset: ScannedFile[]) => {
     if (!token || !repo || !scan) return;
     const controller = new AbortController();
@@ -204,6 +223,9 @@ export default function ProjectUploadScreen() {
         onProgress: setProgress
       });
       setResult(outcome);
+      if (!outcome.cancelled && (outcome.uploaded.length || outcome.failures.length)) {
+        addHistory({ repo: repo.full_name, branch: branch.trim(), message, uploaded: outcome.uploaded.length, failed: outcome.failures.length, commitUrl: outcome.commitUrl, repositoryUrl: outcome.repositoryUrl });
+      }
     } catch (error) {
       const { kind, message: text } = describeError(error);
       if (kind !== 'cancelled') Alert.alert('Upload failed', text);
@@ -378,7 +400,7 @@ export default function ProjectUploadScreen() {
           <Text style={styles.primaryText}>{summary.includedFiles ? `Upload ${summary.includedFiles} file${summary.includedFiles === 1 ? '' : 's'} · ${formatFileSize(summary.totalBytes)}` : 'Upload'}</Text>
         </Pressable>
       ) : null}
-      <Text style={styles.footer}>PROJECT UPLOAD · V0.6.0 · ANDROID</Text>
+      <Text style={styles.footer}>PROJECT UPLOAD · V0.9.0 · ANDROID</Text>
     </Screen>
   );
 }
