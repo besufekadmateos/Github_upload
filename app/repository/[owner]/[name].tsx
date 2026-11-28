@@ -1,13 +1,24 @@
-import { ActivityIndicator, Image, Linking, Pressable, Text, View, StyleSheet } from 'react-native';
-import { useLocalSearchParams, Stack } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, ArrowUpRight, CalendarDays, Code2, GitBranch, GitFork, Globe2, HardDrive, LockKeyhole, RefreshCw, Star } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Linking, Pressable, Share, Text, View, StyleSheet, ScrollView } from 'react-native';
+import { useLocalSearchParams, Stack, router } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, ArrowUpRight, CalendarDays, Code2, GitBranch, GitFork, Globe2, HardDrive, LockKeyhole, RefreshCw, Star, Share2, UploadCloud, Heart, Archive } from 'lucide-react-native';
 import { Screen } from '../../../src/components/Screen';
 import { SectionTitle } from '../../../src/components/SectionTitle';
 import { SurfaceCard } from '../../../src/components/SurfaceCard';
 import { colors } from '../../../src/theme/colors';
 import { formatBytesFromKb, formatRelativeDate, getRepository, getRepositoryLanguages } from '../../../src/services/githubApi';
 import { useAuthStore } from '../../../src/store/authStore';
+import { usePrefsStore } from '../../../src/store/prefsStore';
+import { Chip } from '../../../src/components/ui';
+import { FilesTab } from '../../../src/components/repo/FilesTab';
+import { BranchesTab, CommitsTab } from '../../../src/components/repo/CommitsBranchesTabs';
+import { IssuesTab } from '../../../src/components/repo/IssuesTab';
+import { SettingsTab } from '../../../src/components/repo/SettingsTab';
+import { isStarred, listBranches, setStarred } from '../../../src/services/repoService';
+
+type TabKey = 'overview' | 'files' | 'commits' | 'branches' | 'issues' | 'settings';
+const TABS: Array<[TabKey, string]> = [['overview', 'Overview'], ['files', 'Files'], ['commits', 'Commits'], ['branches', 'Branches'], ['issues', 'Issues & PRs'], ['settings', 'Settings']];
 
 function formatLanguageBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -25,6 +36,21 @@ export default function RepositoryDetail() {
   const repoQuery = useQuery({ queryKey: ['github-repository', token, owner, name], enabled: Boolean(token && owner && name), queryFn: () => getRepository(token as string, owner, name) });
   const languagesQuery = useQuery({ queryKey: ['github-repository-languages', token, owner, name], enabled: Boolean(token && owner && name && repoQuery.isSuccess), queryFn: () => getRepositoryLanguages(token as string, owner, name) });
   const repo = repoQuery.data;
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<TabKey>('overview');
+  const [branch, setBranch] = useState('');
+  const favorites = usePrefsStore((state) => state.favorites);
+  const toggleFavorite = usePrefsStore((state) => state.toggleFavorite);
+  const touchRecent = usePrefsStore((state) => state.touchRecent);
+  const activeBranch = branch || repo?.default_branch || '';
+  const canWrite = Boolean(repo?.permissions?.push) && !repo?.archived;
+  const branchesQuery = useQuery({ queryKey: ['repo-branches', owner, name], enabled: Boolean(token && repo), queryFn: () => listBranches(token as string, owner, name) });
+  const starredQuery = useQuery({ queryKey: ['repo-starred', owner, name], enabled: Boolean(token && repo), queryFn: () => isStarred(token as string, owner, name) });
+  const starMutation = useMutation({
+    mutationFn: (next: boolean) => setStarred(token as string, owner, name, next),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['repo-starred', owner, name] }); await queryClient.invalidateQueries({ queryKey: ['github-repository', token, owner, name] }); }
+  });
+  useEffect(() => { if (repo) touchRecent(repo.full_name); }, [repo?.full_name]); // eslint-disable-line react-hooks/exhaustive-deps
   const languageEntries = Object.entries(languagesQuery.data ?? {}).sort((a, b) => b[1] - a[1]);
 
   return (
@@ -39,6 +65,24 @@ export default function RepositoryDetail() {
           <View style={styles.visibility}>{repo.private ? <LockKeyhole color={colors.warning} size={13} /> : <Globe2 color={colors.success} size={13} />}<Text style={styles.visibilityText}>{repo.private ? 'Private' : 'Public'}</Text></View>
         </View>
         <SectionTitle title={repo.name} subtitle={repo.description || 'No description provided for this repository.'} />
+        <View style={styles.quickRow}>
+          <Pressable onPress={() => starMutation.mutate(!starredQuery.data)} disabled={starMutation.isPending || starredQuery.isPending} style={styles.quickBtn}><Star color={starredQuery.data ? colors.warning : colors.muted} fill={starredQuery.data ? colors.warning : 'none'} size={16} /><Text style={styles.quickText}>{starredQuery.data ? 'Starred' : 'Star'}</Text></Pressable>
+          <Pressable onPress={() => toggleFavorite(repo.full_name)} style={styles.quickBtn}><Heart color={favorites.includes(repo.full_name) ? colors.danger : colors.muted} fill={favorites.includes(repo.full_name) ? colors.danger : 'none'} size={16} /><Text style={styles.quickText}>{favorites.includes(repo.full_name) ? 'Favorited' : 'Favorite'}</Text></Pressable>
+          <Pressable onPress={() => void Share.share({ message: `${repo.full_name}\n${repo.html_url}\nClone: ${repo.clone_url}` })} style={styles.quickBtn}><Share2 color={colors.muted} size={16} /><Text style={styles.quickText}>Share</Text></Pressable>
+          {canWrite ? <Pressable onPress={() => router.push({ pathname: '/upload', params: { repo: repo.full_name } })} style={styles.quickBtn}><UploadCloud color={colors.accent} size={16} /><Text style={styles.quickText}>Upload</Text></Pressable> : null}
+        </View>
+        {repo.archived ? <View style={styles.archived}><Archive color={colors.warning} size={14} /><Text style={styles.archivedText}>This repository is archived and read-only.</Text></View> : null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+          {TABS.filter(([key]) => key !== 'settings' || repo.permissions?.admin).map(([key, label]) => <Chip key={key} label={label} active={tab === key} onPress={() => setTab(key)} />)}
+        </ScrollView>
+        {tab !== 'overview' && tab !== 'settings' && tab !== 'issues' ? (
+          <View style={styles.branchBar}><GitBranch color={colors.accent} size={14} /><Text style={styles.branchText}>Branch:</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {(branchesQuery.data?.map((b) => b.name) ?? [repo.default_branch]).map((b) => <Chip key={b} label={b} active={b === activeBranch} onPress={() => setBranch(b)} />)}
+            </ScrollView>
+          </View>
+        ) : null}
+        {tab === 'overview' ? <>
         <Pressable onPress={() => Linking.openURL(repo.html_url)} style={styles.openButton}><ArrowUpRight color="#11182D" size={17} /><Text style={styles.openButtonText}>Open on GitHub</Text></Pressable>
         <View style={styles.statsGrid}>
           <Stat icon={<Star color={colors.warning} size={16} />} value={String(repo.stargazers_count)} label="STARS" />
@@ -61,6 +105,12 @@ export default function RepositoryDetail() {
           {languageEntries.map(([language, bytes]) => <View key={language} style={styles.languageRow}><Text style={styles.languageName}>{language}</Text><Text style={styles.languageBytes}>{formatLanguageBytes(bytes)}</Text></View>)}
         </SurfaceCard>
         {repo.topics?.length ? <><SectionTitle title="Topics" /><View style={styles.topics}>{repo.topics.map((topic) => <View key={topic} style={styles.topic}><Text style={styles.topicText}>{topic}</Text></View>)}</View></> : null}
+        </> : null}
+        {tab === 'files' && token ? <FilesTab token={token} owner={owner} name={name} branch={activeBranch} canWrite={canWrite} /> : null}
+        {tab === 'commits' && token ? <CommitsTab token={token} owner={owner} name={name} branch={activeBranch} /> : null}
+        {tab === 'branches' && token ? <BranchesTab token={token} owner={owner} name={name} defaultBranch={repo.default_branch} current={activeBranch} canWrite={canWrite} onSelect={(b) => { setBranch(b); setTab('files'); }} /> : null}
+        {tab === 'issues' && token ? <IssuesTab token={token} owner={owner} name={name} canWrite={canWrite} /> : null}
+        {tab === 'settings' && token ? <SettingsTab token={token} repo={repo} branches={branchesQuery.data?.map((b) => b.name) ?? [repo.default_branch]} /> : null}
         <Text style={styles.footer}>DETAILS PROVIDED BY THE GITHUB REST API</Text>
       </> : null}
     </Screen>
@@ -72,6 +122,9 @@ function InfoRow({ icon, label, value, last = false }: { icon: React.ReactNode; 
 }
 
 const styles = StyleSheet.create({
+  quickRow: { flexDirection: 'row', gap: 8 }, quickBtn: { flex: 1, minHeight: 46, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 4 }, quickText: { color: colors.muted, fontSize: 9, fontWeight: '800' },
+  tabs: { gap: 7, paddingVertical: 2 }, branchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10, paddingVertical: 7 }, branchText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  archived: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#3A2F17', borderRadius: 10, padding: 10 }, archivedText: { color: colors.warning, fontSize: 10, fontWeight: '700' },
   loading: { paddingVertical: 55, alignItems: 'center', gap: 12 }, muted: { color: colors.muted, fontSize: 10, lineHeight: 16 },
   errorCard: { alignItems: 'center', gap: 12 }, title: { color: colors.text, fontSize: 15, fontWeight: '800' },
   secondaryButton: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.surfaceRaised, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 }, secondaryText: { color: colors.accent, fontSize: 10, fontWeight: '800' },
