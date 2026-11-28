@@ -121,3 +121,26 @@ No new dependencies. Works in Expo Go: `npx expo start -c`.
   default-excluded files — those still need to be included one by one.
 
 No new dependencies. Works in Expo Go: `npx expo start -c`.
+
+---
+
+# v0.7.0 upgrade — Full repository management
+No new dependencies; run `npm install` only if you have not yet, then `npx expo start -c`.
+
+## Step 8 — Repository API layer
+`src/services/repoService.ts`: branches, commits, contents, README, issues, pull requests, create/update/delete repository, topics, star, create/edit/delete file, rate limit.
+
+## Step 9 — Preferences store
+`src/store/prefsStore.ts`: favorites, recent repositories, upload history, sort order, default commit message, confirm-destructive switch. Saved to `documentDirectory/github-manager-prefs.json`; hydrated in `app/_layout.tsx`.
+
+## Step 10 — Repository tabs
+`src/components/ui.tsx` and `src/components/repo/{FilesTab,CommitsBranchesTabs,IssuesTab,SettingsTab}.tsx`; `app/repository/[owner]/[name].tsx` now hosts the tabs plus Star / Favorite / Share / Upload.
+
+## Step 11 — Lists, history, settings, dashboard
+Repositories tab (sort, favorites, forks, badges), `app/history.tsx`, new workflow section in Settings, dashboard favorites/recents/real activity, upload screen records history and accepts a pre-selected repository.
+
+## Step 12 — v0.8.0 Commit diffs and pull request review
+Added `app/commit.tsx`, `app/pull.tsx`, `src/components/DiffView.tsx`, new calls in `repoService.ts`; Commits and Issues & PRs tabs now open these screens. No new dependencies: `npx expo start -c`.
+
+## Step 13 — v0.9.0 Single file upload and APK workflow
+Added `app/upload-file.tsx`, `getPathInfo`/`putFileBase64` in `repoService.ts`, `.github/workflows/android-release.yml`, `plugins/withReleaseSigning.js`, `BUILD_APK.md`. No new dependencies; `npx expo start -c` still works. To build the APK follow `BUILD_APK.md`.
