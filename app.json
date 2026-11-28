@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "GitHub Manager",
+    "slug": "github-manager",
+    "version": "0.6.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-document-picker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "android": {
+      "package": "com.besufekad.githubmanager"
+    },
+    "ios": {
+      "bundleIdentifier": "com.besufekad.githubmanager"
+    }
+  }
+}
