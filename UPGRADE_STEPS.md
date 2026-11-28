@@ -1,0 +1,91 @@
+# v0.6.0 upgrade — Folder & ZIP upload to GitHub (Android)
+
+Each step is a complete, runnable copy of the project. Apply them in order
+(or jump straight to the last one). Nothing in earlier steps changes the
+running app until the upload screen is wired in at Step 5.
+
+## Step 1 — Path utilities and project scanner
+Added (no UI change, no new dependencies):
+- `src/utils/pathUtils.ts` — normalize/validate paths, block `..` and absolute paths,
+  target-prefix handling, ZIP wrapper-folder detection/stripping, GitHub URL path encoding,
+  case-insensitive path-conflict detection.
+- `src/utils/projectScanner.ts` — recursive scan returning `absolutePath`, `relativePath`,
+  `fileName`, `fileSize`, `extension`, `mimeType`; default exclusions (`node_modules`, `.git`,
+  `.DS_Store`, `__MACOSX`, `Thumbs.db`, `.expo`, `dist`, `build`, …); secret-file and
+  credential-content detection; 25 MB per-file limit.
+- `src/utils/fsAdapters.ts` — Android SAF (`content://`) and app-private (`file://`) adapters,
+  Base64 file reading, SAF folder picker.
+
+Run: `npm install && npm run typecheck && npx expo start -c` (Expo Go still works at this step).
+
+## Step 2 — ZIP service + native dependency
+Added:
+- `src/services/zipService.ts` — pick a `.zip` with the document picker, copy it into the
+  app's private cache (`cache/zip-uploads/<id>/source.zip`), detect password protection,
+  extract with `react-native-zip-archive`, auto-strip a single wrapper folder
+  (`my-repo-main/src/App.tsx` → `src/App.tsx`), scan the result, delete the ZIP copy, and clean
+  up extracted files on failure or on request. Typed `ZipError` kinds:
+  `not_zip`, `too_large`, `copy_failed`, `password`, `corrupt`, `empty`, `native_missing`.
+- `eas.json` with a `development` (dev-client APK) profile.
+- `package.json`: `react-native-zip-archive`, `expo-dev-client`, scripts `build:dev`,
+  `start:dev`, `android:dev`.
+
+Install and rebuild (needed from this step on, because a native module was added):
+```bash
+npm install
+npx expo install --fix          # aligns versions with Expo SDK 54
+npm run typecheck
+npx eas-cli login               # once
+npm run build:dev               # cloud build of the Android development APK
+# install the APK on your phone, then:
+npm run start:dev
+```
+The app still opens in Expo Go at this step (the ZIP module is not imported by any screen
+yet), but Step 5 requires the development build.
+
+## Step 3 — GitHub upload service
+Added `src/services/githubService.ts` (the existing `githubApi.ts` is untouched):
+- Typed `GitHubError` with kinds: `auth`, `permission`, `rate_limit`, `repo_not_found`,
+  `branch_not_found`, `empty_repo`, `too_large`, `conflict`, `invalid_path`, `network`,
+  `read_failed`, `cancelled`, …
+- `listUploadableRepositories`, `getRepositoryInfo` (checks push permission), `listBranches`,
+  `getBranchHead`.
+- `uploadProject()` with two strategies:
+  - **Contents API** — `GET` existing file for its SHA, then `PUT /contents/{path}` with or
+    without SHA; one commit per file; retries once if the SHA changed meanwhile.
+  - **Git Data API** — blobs (4 in parallel, Base64) → one tree on top of the branch's tree →
+    one commit → fast-forward `PATCH` of the branch ref. Cancelling before the commit leaves
+    the repository unchanged.
+  - **Auto** picks Contents for ≤ 15 files and ≤ 2 MB, otherwise Git Data. Empty repositories
+    always use Contents (the Git Data API needs an existing commit).
+- Target-prefix support, path validation, duplicate/case-conflict detection, progress
+  callbacks (current file, completed, failed, total, percent), AbortSignal cancel.
+- Headers: `Authorization: Bearer`, `Accept: application/vnd.github+json`,
+  `Content-Type: application/json`. The token is never logged or put in messages.
+
+No UI change; run the same commands as Step 2.
+
+## Step 4 — UI components
+Added (not yet shown on any screen):
+- `src/components/FilePreviewList.tsx` — searchable relative-path list with
+  All/Included/Excluded filters, per-file include toggle, reason badges (excluded by default,
+  possible secret, too large, invalid path), list of skipped folders, paging for large projects.
+- `src/components/UploadProgress.tsx` — `UploadProgress` (phase, current file, completed/total,
+  percent bar, cancel) and `UploadResultCard` (uploaded/failed counts, per-file errors,
+  commit or repository link, “Retry failed files”).
+
+No new dependencies; run the same commands as Step 2.
+
+## Step 5 — Upload screen wired in (final, v0.6.0)
+Added / changed:
+- `src/screens/ProjectUploadScreen.tsx` — full workflow: source (Folder / ZIP), file preview
+  and toggles, secret confirmations, repository + branch + commit message + target folder +
+  method, progress with cancel, results with commit link and retry-failed.
+- `app/upload/index.tsx` — now a one-line wrapper that renders the new screen
+  (the old static “workflow planned” page is replaced).
+- Version 0.6.0 in `package.json`, `app.json`, and the version labels on the Overview,
+  Repositories, Projects and Settings tabs; Projects tab footer note points to the upload screen.
+- `README.md` and `CHANGELOG.md` updated.
+
+The ZIP service is loaded on demand, so folder upload also works in Expo Go; ZIP upload needs
+the development build from Step 2 (`npm run build:dev`, then `npm run start:dev`).
