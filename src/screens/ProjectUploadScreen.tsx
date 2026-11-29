@@ -8,6 +8,7 @@ import { FilePreviewList } from '../components/FilePreviewList';
 import { UploadProgress, UploadResultCard } from '../components/UploadProgress';
 import { colors } from '../theme/colors';
 import { useAuthStore } from '../store/authStore';
+import { getTokenScopes } from '../services/githubService';
 import { usePrefsStore } from '../store/prefsStore';
 import { formatFileSize } from '../services/localProjects';
 import type { GitHubRepository } from '../services/githubApi';
@@ -73,6 +74,26 @@ export default function ProjectUploadScreen() {
   const selectRepoRef = useRef<(item: GitHubRepository) => Promise<void>>(async () => undefined);
 
   const summary = useMemo(() => summarizeScan(files), [files]);
+  const disconnect = useAuthStore((state) => state.disconnect);
+  const includedPaths = useMemo(() => files.filter((file) => file.included).map((file) => file.relativePath), [files]);
+  const hiddenCount = useMemo(() => includedPaths.filter((path) => path.split('/').some((segment) => segment.startsWith('.'))).length, [includedPaths]);
+  const hasWorkflowFiles = useMemo(() => includedPaths.some((path) => /(^|\/)\.github\/workflows\//.test(path)), [includedPaths]);
+  const [missingWorkflowScope, setMissingWorkflowScope] = useState(false);
+
+  // .github/workflows/* needs the "workflow" OAuth scope; warn before uploading instead of failing afterwards.
+  useEffect(() => {
+    if (!token || !hasWorkflowFiles) { setMissingWorkflowScope(false); return; }
+    let active = true;
+    void getTokenScopes(token).then((scopes) => { if (active) setMissingWorkflowScope(scopes !== null && !scopes.includes('workflow')); });
+    return () => { active = false; };
+  }, [token, hasWorkflowFiles]);
+
+  const reconnectForWorkflow = () => {
+    Alert.alert('Reconnect GitHub?', 'You will be signed out and taken to Settings. Connect again and approve the "workflow" permission, then come back to upload.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Reconnect', onPress: () => { void disconnect().finally(() => router.push('/(tabs)/settings')); } }
+    ]);
+  };
   const uploading = progress !== null;
   const prefixProblem = prefix.trim() ? getPathProblem(prefix.trim()) : null;
 
@@ -327,6 +348,13 @@ export default function ProjectUploadScreen() {
             </View>
             <Text style={styles.muted}>Folder structure is kept exactly: e.g. {sampleDeepPath(files) || 'src/App.tsx'} uploads to {prefix.trim() && !prefixProblem ? `${prefix.trim().replace(/\/+$/, '')}/` : ''}{sampleDeepPath(files) || 'src/App.tsx'}.</Text>
           </SurfaceCard>
+          {hiddenCount ? <Text style={styles.muted}>Hidden files and folders (names starting with a dot, such as .github) are included: {hiddenCount} file{hiddenCount === 1 ? '' : 's'}.</Text> : null}
+          {missingWorkflowScope ? (
+            <View style={{ gap: 10 }}>
+              <Warn text={'This upload contains .github/workflows files. GitHub only accepts them when the app has the "workflow" permission, which your current sign-in does not have.'} />
+              <Pressable onPress={reconnectForWorkflow} style={styles.iconBtn}><Text style={styles.muted}>Reconnect GitHub with workflow permission</Text></Pressable>
+            </View>
+          ) : null}
           {scan.emptyFolders.length ? <Text style={styles.muted}>{scan.emptyFolders.length} empty folder(s) will not appear on GitHub — Git only stores folders that contain files.</Text> : null}
           {scan.truncated ? <Warn text="This project is very large; the scan stopped at 3,000 files or 24 folder levels." /> : null}
           {scan.invalidPaths.length ? <Warn text={`${scan.invalidPaths.length} item(s) have names GitHub cannot store and were skipped.`} /> : null}

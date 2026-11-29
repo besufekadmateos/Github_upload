@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, GitMerge, GitPullRequestClosed } from 'lucide-react-native';
 import { Screen } from '../src/components/Screen';
 import { DiffFile } from '../src/components/DiffView';
+import { CommentsSection } from '../src/components/CommentsSection';
 import { Button, Chip, ErrorBox, Loading } from '../src/components/ui';
 import { colors } from '../src/theme/colors';
 import { useAuthStore } from '../src/store/authStore';
@@ -74,6 +75,7 @@ export default function PullScreen() {
           {files.isPending ? <Loading text="Loading files…" /> : null}
           {files.isError ? <ErrorBox message={files.error.message} onRetry={() => files.refetch()} /> : null}
           {files.data?.map((file) => <DiffFile key={file.filename} file={file} />)}
+          {token ? <CommentsSection token={token} owner={owner} name={name} number={n} /> : null}
           <Button label="Open on GitHub" variant="ghost" icon={<ExternalLink color={colors.accent} size={15} />} onPress={() => Linking.openURL(p.html_url)} />
         </>
       ) : null}

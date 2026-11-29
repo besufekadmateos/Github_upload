@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, GitFork, FolderGit2, Settings } from 'lucide-react-native';
 import { colors } from '../../src/theme/colors';
 
@@ -6,6 +7,10 @@ const active = colors.accent;
 const inactive = '#748198';
 
 export default function TabLayout() {
+  // On Android the system navigation bar (buttons or gesture pill) overlaps the app edge-to-edge,
+  // so the tab bar must grow by the bottom inset and keep its icons above it.
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, 8);
   return (
     <Tabs
       screenOptions={{
@@ -14,9 +19,9 @@ export default function TabLayout() {
           backgroundColor: '#0E1624',
           borderTopColor: '#202D42',
           borderTopWidth: 1,
-          height: 68,
-          paddingTop: 9,
-          paddingBottom: 9,
+          height: 58 + bottom,
+          paddingTop: 8,
+          paddingBottom: bottom,
           elevation: 0
         },
         tabBarActiveTintColor: active,

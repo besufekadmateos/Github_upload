@@ -90,12 +90,15 @@ async function call<T>(token: string, path: string, init: { method?: string; bod
       if (payload.message) message = payload.message;
       if (payload.errors?.length) message += ` ${payload.errors.map((e) => e.message).filter(Boolean).join(' ')}`;
     } catch { /* non-JSON */ }
+    if (/workflow/i.test(message) && /(scope|refusing)/i.test(message)) message = 'GitHub blocked changes to .github/workflows/ because this sign-in lacks the "workflow" permission. In Settings, disconnect and connect GitHub again to approve it.';
     if (response.status === 401) message = 'Your GitHub session is no longer valid. Reconnect in Settings.';
     if (response.status === 403 && !/limit|permission|scope/i.test(message)) message += ' You may lack permission for this action.';
     if (response.status === 404) message = 'Not found, or your account has no access (deleting needs the delete_repo scope).';
     throw new RepoApiError(message, response.status);
   }
-  const data = (response.status === 204 ? undefined : await response.json()) as T;
+  // 204 has no body; 202 (statistics still being computed) can be empty too.
+  const raw = response.status === 204 ? '' : await response.text();
+  const data = (raw ? JSON.parse(raw) : undefined) as T;
   return { data, headers: response.headers };
 }
 
@@ -288,4 +291,200 @@ export async function putFileBase64(token: string, owner: string, name: string, 
     }
     throw error;
   }
+}
+
+// ---------- v1.0.0: comments ----------
+export type CommentItem = { id: number; body: string; created_at: string; html_url: string; user: { login: string; avatar_url: string } | null };
+
+export async function listIssueComments(token: string, owner: string, name: string, number: number): Promise<CommentItem[]> {
+  const { data } = await call<CommentItem[]>(token, `${repoPath(owner, name)}/issues/${number}/comments?per_page=100`);
+  return data;
+}
+
+export async function getIssue(token: string, owner: string, name: string, number: number): Promise<IssueItem> {
+  const { data } = await call<IssueItem>(token, `${repoPath(owner, name)}/issues/${number}`);
+  return data;
+}
+
+export async function deleteIssueComment(token: string, owner: string, name: string, commentId: number): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/issues/comments/${commentId}`, { method: 'DELETE' });
+}
+
+// ---------- v0.11.0: code search, releases and tags ----------
+export type CodeSearchItem = { name: string; path: string; sha: string; html_url: string };
+export type ReleaseItem = {
+  id: number; tag_name: string; name: string | null; body: string | null; draft: boolean; prerelease: boolean;
+  html_url: string; created_at: string; published_at: string | null; target_commitish: string;
+  assets: Array<{ id: number; name: string; size: number; browser_download_url: string; download_count: number }>;
+};
+export type TagItem = { name: string; commit: { sha: string } };
+
+/** Code search covers the default branch only (GitHub limitation) and needs a non-empty query. */
+export async function searchCode(token: string, owner: string, name: string, query: string): Promise<{ total: number; items: CodeSearchItem[] }> {
+  const q = encodeURIComponent(`${query.trim()} repo:${owner}/${name}`);
+  const { data } = await call<{ total_count: number; items: CodeSearchItem[] }>(token, `/search/code?q=${q}&per_page=50`);
+  return { total: data.total_count, items: data.items };
+}
+
+export async function listReleases(token: string, owner: string, name: string): Promise<ReleaseItem[]> {
+  const { data } = await call<ReleaseItem[]>(token, `${repoPath(owner, name)}/releases?per_page=30`);
+  return data;
+}
+
+export async function createRelease(token: string, owner: string, name: string, input: { tag_name: string; target_commitish?: string; name?: string; body?: string; draft?: boolean; prerelease?: boolean }): Promise<ReleaseItem> {
+  const { data } = await call<ReleaseItem>(token, `${repoPath(owner, name)}/releases`, { method: 'POST', body: { ...input, generate_release_notes: !input.body?.trim() } });
+  return data;
+}
+
+export async function deleteRelease(token: string, owner: string, name: string, id: number): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/releases/${id}`, { method: 'DELETE' });
+}
+
+export async function listTags(token: string, owner: string, name: string): Promise<TagItem[]> {
+  const { data } = await call<TagItem[]>(token, `${repoPath(owner, name)}/tags?per_page=50`);
+  return data;
+}
+
+// ---------- v0.12.0: move/rename, notifications, starred ----------
+type GitRef = { object: { sha: string } };
+type GitCommitObj = { sha: string; tree: { sha: string } };
+type GitTree = { sha: string; truncated?: boolean; tree: Array<{ path: string; mode: string; type: string; sha: string }> };
+
+/**
+ * Rename or move a file or a whole folder in ONE commit using the Git Data API.
+ * Blobs are reused (no download/upload), so it works for binary and large files too.
+ */
+export async function movePath(token: string, owner: string, name: string, branch: string, from: string, to: string, message: string): Promise<{ moved: number; commitUrl: string | null }> {
+  const src = from.replace(/^\/+|\/+$/g, '');
+  const dst = to.replace(/^\/+|\/+$/g, '');
+  if (!src || !dst) throw new Error('Both the current and the new path are required.');
+  if (src === dst) throw new Error('The new path is the same as the current path.');
+  if (dst.startsWith(`${src}/`)) throw new Error('A folder cannot be moved into itself.');
+
+  const r = repoPath(owner, name);
+  const { data: ref } = await call<GitRef>(token, `${r}/git/ref/heads/${encodePath(branch)}`);
+  const { data: head } = await call<GitCommitObj>(token, `${r}/git/commits/${ref.object.sha}`);
+  const { data: full } = await call<GitTree>(token, `${r}/git/trees/${head.tree.sha}?recursive=1`);
+  if (full.truncated) throw new Error('This repository is too large to move files here safely. Use GitHub on the web.');
+
+  const blobs = full.tree.filter((entry) => entry.type === 'blob');
+  const sources = blobs.filter((entry) => entry.path === src || entry.path.startsWith(`${src}/`));
+  if (sources.length === 0) throw new Error('Nothing found at that path on this branch.');
+  const targetExists = blobs.some((entry) => entry.path === dst || entry.path.startsWith(`${dst}/`));
+  if (targetExists) throw new Error(`“${dst}” already exists. Choose a different new path.`);
+
+  const entries = sources.flatMap((entry) => {
+    const newPath = entry.path === src ? dst : `${dst}${entry.path.slice(src.length)}`;
+    return [
+      { path: newPath, mode: entry.mode, type: 'blob', sha: entry.sha },
+      { path: entry.path, mode: entry.mode, type: 'blob', sha: null as string | null }
+    ];
+  });
+  if (entries.length > 1000) throw new Error('That folder has too many files to move in one step (limit 500).');
+
+  const { data: tree } = await call<{ sha: string }>(token, `${r}/git/trees`, { method: 'POST', body: { base_tree: head.tree.sha, tree: entries } });
+  const { data: commit } = await call<{ sha: string; html_url: string }>(token, `${r}/git/commits`, { method: 'POST', body: { message, tree: tree.sha, parents: [head.sha] } });
+  await call(token, `${r}/git/refs/heads/${encodePath(branch)}`, { method: 'PATCH', body: { sha: commit.sha } });
+  return { moved: sources.length, commitUrl: commit.html_url ?? null };
+}
+
+export type NotificationItem = {
+  id: string; unread: boolean; reason: string; updated_at: string;
+  subject: { title: string; type: string; url: string | null };
+  repository: { full_name: string; html_url: string };
+};
+
+export async function listNotifications(token: string, all = false): Promise<NotificationItem[]> {
+  const { data } = await call<NotificationItem[]>(token, `/notifications?all=${all}&per_page=50`);
+  return data;
+}
+
+export async function markNotificationRead(token: string, id: string): Promise<void> {
+  await call(token, `/notifications/threads/${encodeURIComponent(id)}`, { method: 'PATCH' });
+}
+
+export async function markAllNotificationsRead(token: string): Promise<void> {
+  await call(token, '/notifications', { method: 'PUT', body: {} });
+}
+
+export async function listStarred(token: string): Promise<import('./githubApi').GitHubRepository[]> {
+  const { data } = await call<import('./githubApi').GitHubRepository[]>(token, '/user/starred?per_page=100&sort=updated');
+  return data;
+}
+
+// ---------- v0.13.0: compare, create pull request, fork, contributors, activity ----------
+export type CompareResult = {
+  status: 'ahead' | 'behind' | 'identical' | 'diverged'; ahead_by: number; behind_by: number; total_commits: number;
+  html_url: string; commits: CommitItem[]; files?: ChangedFile[];
+};
+export type Contributor = { login: string; avatar_url: string; contributions: number; html_url: string };
+
+export async function compareBranches(token: string, owner: string, name: string, base: string, head: string): Promise<CompareResult> {
+  const { data } = await call<CompareResult>(token, `${repoPath(owner, name)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`);
+  return data;
+}
+
+export async function createPull(token: string, owner: string, name: string, input: { title: string; head: string; base: string; body?: string; draft?: boolean }): Promise<PullItem> {
+  const { data } = await call<PullItem>(token, `${repoPath(owner, name)}/pulls`, { method: 'POST', body: { ...input, body: input.body?.trim() || undefined } });
+  return data;
+}
+
+export async function forkRepository(token: string, owner: string, name: string): Promise<{ name: string; owner: { login: string } }> {
+  const { data } = await call<{ name: string; owner: { login: string } }>(token, `${repoPath(owner, name)}/forks`, { method: 'POST', body: {} });
+  return data;
+}
+
+export async function listContributors(token: string, owner: string, name: string): Promise<Contributor[]> {
+  try {
+    const { data } = await call<Contributor[] | undefined>(token, `${repoPath(owner, name)}/contributors?per_page=10`);
+    return data ?? [];
+  } catch (error) {
+    if (error instanceof RepoApiError && error.status === 204) return [];
+    throw error;
+  }
+}
+
+/** Weekly commit counts for the last 52 weeks, or null while GitHub is still computing them. */
+export async function getCommitActivity(token: string, owner: string, name: string): Promise<number[] | null> {
+  const { data } = await call<{ all: number[] } | undefined>(token, `${repoPath(owner, name)}/stats/participation`);
+  return data?.all ?? null;
+}
+
+// ---------- v0.14.0: GitHub Actions ----------
+export type WorkflowRun = {
+  id: number; name: string | null; display_title: string; status: string | null; conclusion: string | null;
+  head_branch: string | null; event: string; run_number: number; html_url: string;
+  created_at: string; run_started_at?: string; updated_at: string; actor?: { login: string } | null;
+};
+export type WorkflowJob = {
+  id: number; name: string; status: string; conclusion: string | null; started_at: string | null; completed_at: string | null;
+  steps?: Array<{ name: string; status: string; conclusion: string | null; number: number }>;
+};
+export type RunArtifact = { id: number; name: string; size_in_bytes: number; expired: boolean };
+export type WorkflowDef = { id: number; name: string; path: string; state: string };
+
+export async function listWorkflowRuns(token: string, owner: string, name: string): Promise<WorkflowRun[]> {
+  const { data } = await call<{ workflow_runs: WorkflowRun[] }>(token, `${repoPath(owner, name)}/actions/runs?per_page=30`);
+  return data.workflow_runs;
+}
+export async function listRunJobs(token: string, owner: string, name: string, runId: number): Promise<WorkflowJob[]> {
+  const { data } = await call<{ jobs: WorkflowJob[] }>(token, `${repoPath(owner, name)}/actions/runs/${runId}/jobs?per_page=30`);
+  return data.jobs;
+}
+export async function listRunArtifacts(token: string, owner: string, name: string, runId: number): Promise<RunArtifact[]> {
+  const { data } = await call<{ artifacts: RunArtifact[] }>(token, `${repoPath(owner, name)}/actions/runs/${runId}/artifacts`);
+  return data.artifacts;
+}
+export async function rerunWorkflow(token: string, owner: string, name: string, runId: number, failedOnly = false): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/actions/runs/${runId}/${failedOnly ? 'rerun-failed-jobs' : 'rerun'}`, { method: 'POST', body: {} });
+}
+export async function cancelWorkflowRun(token: string, owner: string, name: string, runId: number): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/actions/runs/${runId}/cancel`, { method: 'POST', body: {} });
+}
+export async function listWorkflows(token: string, owner: string, name: string): Promise<WorkflowDef[]> {
+  const { data } = await call<{ workflows: WorkflowDef[] }>(token, `${repoPath(owner, name)}/actions/workflows?per_page=50`);
+  return data.workflows.filter((w) => w.state === 'active');
+}
+export async function dispatchWorkflow(token: string, owner: string, name: string, workflowId: number, ref: string): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/actions/workflows/${workflowId}/dispatches`, { method: 'POST', body: { ref } });
 }

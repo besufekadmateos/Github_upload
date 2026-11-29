@@ -55,7 +55,7 @@ export default function Repositories() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['github-repositories', token] });
 
   return (
-    <Screen>
+    <Screen tabScreen>
       <View style={styles.headingRow}>
         <View style={{ flex: 1 }}><SectionTitle title="Repositories" subtitle={isConnected ? 'Your live GitHub repositories.' : 'Connect GitHub to browse your repositories.'} /></View>
         <Pressable onPress={refresh} disabled={!isConnected || repositoriesQuery.isFetching} style={styles.iconButton}>

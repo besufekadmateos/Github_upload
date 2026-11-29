@@ -1,7 +1,7 @@
 import { Text, View, StyleSheet, Pressable } from 'react-native';
 import {
   ArrowRight, ArrowUpRight, GitBranch, Github, FolderOpen,
-  Plus, FileUp, UploadCloud, Clock3, CircleCheck, Sparkles
+  Plus, FileUp, Bell, Star, UploadCloud, Clock3, CircleCheck, Sparkles
 } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Screen } from '../../src/components/Screen';
@@ -74,7 +74,7 @@ export default function Dashboard() {
   const openRepo = (fullName: string) => { const [owner, repo] = fullName.split('/'); router.push({ pathname: '/repository/[owner]/[name]', params: { owner, name: repo } }); };
   const repositoryCount = repositoriesQuery.data ? `${repositoriesQuery.data.items.length}${repositoriesQuery.data.hasNextPage ? '+' : ''}` : (repositoriesQuery.isPending && isConnected ? '…' : '—');
   return (
-    <Screen>
+    <Screen tabScreen>
       <View style={styles.header}>
         <View style={styles.brandRow}>
           <View style={styles.brandIcon}><Github color="#FFFFFF" size={21} /></View>
@@ -128,6 +128,8 @@ export default function Dashboard() {
       <View style={styles.actions}>
         <QuickAction icon={<Github color={colors.accent} size={19} />} title="Browse repositories" subtitle="Find and manage your GitHub repos" onPress={() => router.push('/repositories')} tint={colors.accent} />
         <QuickAction icon={<FolderOpen color={colors.success} size={19} />} title="Local project library" subtitle="Choose a project from your device" onPress={() => router.push('/projects')} tint={colors.success} />
+        <QuickAction icon={<Bell color={colors.warning} size={19} />} title="Notifications" subtitle="Mentions, reviews and activity" onPress={() => router.push('/notifications')} tint={colors.warning} />
+        <QuickAction icon={<Star color={colors.warning} size={19} />} title="Starred" subtitle="Repositories you starred" onPress={() => router.push('/starred')} tint={colors.warning} />
         <QuickAction icon={<FileUp color={colors.accent} size={19} />} title="Upload a single file" subtitle="Pick a file and choose its path" onPress={() => router.push('/upload-file')} tint={colors.accent} />
         <QuickAction icon={<Plus color={colors.warning} size={19} />} title="New upload" subtitle="Start preparing files for a commit" onPress={() => router.push('/upload')} tint={colors.warning} />
       </View>

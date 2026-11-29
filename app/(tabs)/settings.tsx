@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Pressable, Switch, Text, TextInput, View, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
-import { History, Gauge, Trash2, Github, LockKeyhole, Palette, Info, Bell, ShieldCheck, ChevronRight, LogOut, ExternalLink, CheckCircle2, CircleAlert, X } from 'lucide-react-native';
+import { Download, History, Gauge, Trash2, Github, LockKeyhole, Palette, Info, Bell, ShieldCheck, ChevronRight, LogOut, ExternalLink, CheckCircle2, CircleAlert, X } from 'lucide-react-native';
 import { Screen } from '../../src/components/Screen';
 import { SectionTitle } from '../../src/components/SectionTitle';
 import { colors } from '../../src/theme/colors';
@@ -34,7 +34,7 @@ export default function Settings() {
   const [deviceAuth, setDeviceAuth] = useState<DeviceAuthorization | null>(null);
   const [authStatus, setAuthStatus] = useState('');
   const attemptId = useRef(0);
-  const { defaultCommitMessage, setDefaultCommitMessage, confirmDestructive, setConfirmDestructive, history, clearHistory, favorites, resetAll } = usePrefsStore();
+  const { defaultCommitMessage, setDefaultCommitMessage, confirmDestructive, setConfirmDestructive, history, clearHistory, favorites, resetAll, downloadFolder, setDownloadFolder } = usePrefsStore();
   const accessToken = useAuthStore((state) => state.accessToken);
   const [rate, setRate] = useState('');
 
@@ -124,7 +124,7 @@ export default function Settings() {
   };
 
   return (
-    <Screen>
+    <Screen tabScreen>
       <SectionTitle title="Settings" subtitle="Account, security and application preferences." />
 
       <View style={styles.account}>
@@ -199,6 +199,7 @@ export default function Settings() {
       </View>
       <View style={styles.group}>
         <Pressable onPress={() => router.push('/history')}><SettingRow icon={<History color={colors.accent} size={18} />} title="Upload history" detail={`${history.length} saved upload${history.length === 1 ? '' : 's'} on this device`} /></Pressable>
+        <Pressable onPress={() => downloadFolder ? Alert.alert('Download folder', `Downloads are saved to “${downloadFolder.name}”.`, [{ text: 'Keep', style: 'cancel' }, { text: 'Choose again next time', onPress: () => setDownloadFolder(null) }]) : Alert.alert('Download folder', 'You will be asked to pick a folder the first time you download.')}><SettingRow icon={<Download color={colors.accent} size={18} />} title="Download folder" detail={downloadFolder ? downloadFolder.name : 'Not chosen yet — asked on first download'} /></Pressable>
         <Pressable onPress={() => void checkRate()} disabled={!isConnected}><SettingRow icon={<Gauge color={colors.success} size={18} />} title="GitHub API usage" detail={rate || (isConnected ? 'Tap to check your remaining requests' : 'Connect GitHub to check')} last /></Pressable>
       </View>
       <Pressable onPress={() => Alert.alert('Reset app data?', `This clears ${favorites.length} favorite(s), upload history and preferences on this device. Your GitHub account stays connected.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: resetAll }])} style={styles.resetRow}>

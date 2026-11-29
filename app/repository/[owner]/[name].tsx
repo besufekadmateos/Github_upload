@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, Share, Text, View, StyleSheet, ScrollView } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Pressable, Share, Text, View, StyleSheet, ScrollView } from 'react-native';
 import { useLocalSearchParams, Stack, router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowUpRight, CalendarDays, Code2, GitBranch, GitFork, Globe2, HardDrive, LockKeyhole, RefreshCw, Star, Share2, UploadCloud, Heart, Archive } from 'lucide-react-native';
+import { AlertCircle, ArrowUpRight, CalendarDays, Code2, GitBranch, GitFork, Globe2, HardDrive, LockKeyhole, RefreshCw, Star, Share2, UploadCloud, Heart, Archive, Download } from 'lucide-react-native';
 import { Screen } from '../../../src/components/Screen';
 import { SectionTitle } from '../../../src/components/SectionTitle';
 import { SurfaceCard } from '../../../src/components/SurfaceCard';
@@ -15,10 +15,15 @@ import { FilesTab } from '../../../src/components/repo/FilesTab';
 import { BranchesTab, CommitsTab } from '../../../src/components/repo/CommitsBranchesTabs';
 import { IssuesTab } from '../../../src/components/repo/IssuesTab';
 import { SettingsTab } from '../../../src/components/repo/SettingsTab';
-import { isStarred, listBranches, setStarred } from '../../../src/services/repoService';
+import { SearchTab } from '../../../src/components/repo/SearchTab';
+import { ReleasesTab } from '../../../src/components/repo/ReleasesTab';
+import { ActionsTab } from '../../../src/components/repo/ActionsTab';
+import { isStarred, listBranches, setStarred, forkRepository } from '../../../src/services/repoService';
+import { useRepoDownload } from '../../../src/components/repo/useDownload';
+import { InsightsCard } from '../../../src/components/repo/InsightsCard';
 
-type TabKey = 'overview' | 'files' | 'commits' | 'branches' | 'issues' | 'settings';
-const TABS: Array<[TabKey, string]> = [['overview', 'Overview'], ['files', 'Files'], ['commits', 'Commits'], ['branches', 'Branches'], ['issues', 'Issues & PRs'], ['settings', 'Settings']];
+type TabKey = 'overview' | 'files' | 'search' | 'commits' | 'branches' | 'issues' | 'actions' | 'releases' | 'settings';
+const TABS: Array<[TabKey, string]> = [['overview', 'Overview'], ['files', 'Files'], ['search', 'Search'], ['commits', 'Commits'], ['branches', 'Branches'], ['issues', 'Issues & PRs'], ['actions', 'Actions'], ['releases', 'Releases'], ['settings', 'Settings']];
 
 function formatLanguageBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -39,6 +44,9 @@ export default function RepositoryDetail() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabKey>('overview');
   const [branch, setBranch] = useState('');
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const me = useAuthStore((state) => state.user?.login);
+  const download = useRepoDownload(token ?? null, owner, name);
   const favorites = usePrefsStore((state) => state.favorites);
   const toggleFavorite = usePrefsStore((state) => state.toggleFavorite);
   const touchRecent = usePrefsStore((state) => state.touchRecent);
@@ -49,6 +57,14 @@ export default function RepositoryDetail() {
   const starMutation = useMutation({
     mutationFn: (next: boolean) => setStarred(token as string, owner, name, next),
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['repo-starred', owner, name] }); await queryClient.invalidateQueries({ queryKey: ['github-repository', token, owner, name] }); }
+  });
+  const forkMutation = useMutation({
+    mutationFn: () => forkRepository(token as string, owner, name),
+    onSuccess: (fork) => {
+      void queryClient.invalidateQueries({ queryKey: ['github-repositories'] });
+      Alert.alert('Fork requested', `${fork.owner.login}/${fork.name} is being created. It can take a few seconds to appear.`, [{ text: 'OK', onPress: () => router.replace({ pathname: '/repository/[owner]/[name]', params: { owner: fork.owner.login, name: fork.name } }) }]);
+    },
+    onError: (e) => Alert.alert('Could not fork', e instanceof Error ? e.message : 'Fork failed.')
   });
   useEffect(() => { if (repo) touchRecent(repo.full_name); }, [repo?.full_name]); // eslint-disable-line react-hooks/exhaustive-deps
   const languageEntries = Object.entries(languagesQuery.data ?? {}).sort((a, b) => b[1] - a[1]);
@@ -69,13 +85,24 @@ export default function RepositoryDetail() {
           <Pressable onPress={() => starMutation.mutate(!starredQuery.data)} disabled={starMutation.isPending || starredQuery.isPending} style={styles.quickBtn}><Star color={starredQuery.data ? colors.warning : colors.muted} fill={starredQuery.data ? colors.warning : 'none'} size={16} /><Text style={styles.quickText}>{starredQuery.data ? 'Starred' : 'Star'}</Text></Pressable>
           <Pressable onPress={() => toggleFavorite(repo.full_name)} style={styles.quickBtn}><Heart color={favorites.includes(repo.full_name) ? colors.danger : colors.muted} fill={favorites.includes(repo.full_name) ? colors.danger : 'none'} size={16} /><Text style={styles.quickText}>{favorites.includes(repo.full_name) ? 'Favorited' : 'Favorite'}</Text></Pressable>
           <Pressable onPress={() => void Share.share({ message: `${repo.full_name}\n${repo.html_url}\nClone: ${repo.clone_url}` })} style={styles.quickBtn}><Share2 color={colors.muted} size={16} /><Text style={styles.quickText}>Share</Text></Pressable>
+          <Pressable onPress={() => download.downloadZip(activeBranch)} disabled={download.state.busy} style={styles.quickBtn}><Download color={colors.accent} size={16} /><Text style={styles.quickText}>Download</Text></Pressable>
+          {repo.owner.login !== me && !repo.fork ? <Pressable onPress={() => forkMutation.mutate()} disabled={forkMutation.isPending} style={styles.quickBtn}><GitFork color={colors.accent} size={16} /><Text style={styles.quickText}>{forkMutation.isPending ? 'Forking…' : 'Fork'}</Text></Pressable> : null}
           {canWrite ? <Pressable onPress={() => router.push({ pathname: '/upload', params: { repo: repo.full_name } })} style={styles.quickBtn}><UploadCloud color={colors.accent} size={16} /><Text style={styles.quickText}>Upload</Text></Pressable> : null}
         </View>
         {repo.archived ? <View style={styles.archived}><Archive color={colors.warning} size={14} /><Text style={styles.archivedText}>This repository is archived and read-only.</Text></View> : null}
+        {download.state.busy || download.state.message || download.state.error ? (
+          <View style={[styles.archived, download.state.error ? { backgroundColor: '#351F2A' } : download.state.message ? { backgroundColor: '#12251F' } : null]}>
+            <Download color={download.state.error ? colors.danger : download.state.message ? colors.success : colors.accent} size={14} />
+            <Text style={[styles.archivedText, { color: download.state.error ? '#FFC4CB' : download.state.message ? colors.success : colors.text }]}>
+              {download.state.busy ? `${download.state.label}${download.state.progress > 0 ? ` ${Math.round(download.state.progress * 100)}%` : ''}` : download.state.error || download.state.message}
+            </Text>
+            {!download.state.busy ? <Pressable onPress={download.dismiss} hitSlop={8}><Text style={styles.archivedText}>✕</Text></Pressable> : null}
+          </View>
+        ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-          {TABS.filter(([key]) => key !== 'settings' || repo.permissions?.admin).map(([key, label]) => <Chip key={key} label={label} active={tab === key} onPress={() => setTab(key)} />)}
+          {TABS.filter(([key]) => key !== 'settings' || repo.permissions?.admin).map(([key, label]) => <Chip key={key} label={label} active={tab === key} onPress={() => { if (key === 'files') setOpenPath(null); setTab(key); }} />)}
         </ScrollView>
-        {tab !== 'overview' && tab !== 'settings' && tab !== 'issues' ? (
+        {tab !== 'overview' && tab !== 'settings' && tab !== 'issues' && tab !== 'releases' && tab !== 'search' && tab !== 'actions' ? (
           <View style={styles.branchBar}><GitBranch color={colors.accent} size={14} /><Text style={styles.branchText}>Branch:</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {(branchesQuery.data?.map((b) => b.name) ?? [repo.default_branch]).map((b) => <Chip key={b} label={b} active={b === activeBranch} onPress={() => setBranch(b)} />)}
@@ -105,8 +132,12 @@ export default function RepositoryDetail() {
           {languageEntries.map(([language, bytes]) => <View key={language} style={styles.languageRow}><Text style={styles.languageName}>{language}</Text><Text style={styles.languageBytes}>{formatLanguageBytes(bytes)}</Text></View>)}
         </SurfaceCard>
         {repo.topics?.length ? <><SectionTitle title="Topics" /><View style={styles.topics}>{repo.topics.map((topic) => <View key={topic} style={styles.topic}><Text style={styles.topicText}>{topic}</Text></View>)}</View></> : null}
+        {token ? <InsightsCard token={token} owner={owner} name={name} /> : null}
         </> : null}
-        {tab === 'files' && token ? <FilesTab token={token} owner={owner} name={name} branch={activeBranch} canWrite={canWrite} /> : null}
+        {tab === 'files' && token ? <FilesTab key={openPath ?? 'root'} initialFile={openPath} onDownloadZip={download.downloadZip} onDownloadFile={download.downloadFile} token={token} owner={owner} name={name} branch={activeBranch} canWrite={canWrite} /> : null}
+        {tab === 'search' && token ? <SearchTab token={token} owner={owner} name={name} onOpenFile={(path) => { setBranch(repo.default_branch); setOpenPath(path); setTab('files'); }} /> : null}
+        {tab === 'actions' && token ? <ActionsTab token={token} owner={owner} name={name} defaultBranch={repo.default_branch} canWrite={canWrite} /> : null}
+        {tab === 'releases' && token ? <ReleasesTab onDownloadZip={download.downloadZip} token={token} owner={owner} name={name} defaultBranch={repo.default_branch} canWrite={canWrite} /> : null}
         {tab === 'commits' && token ? <CommitsTab token={token} owner={owner} name={name} branch={activeBranch} /> : null}
         {tab === 'branches' && token ? <BranchesTab token={token} owner={owner} name={name} defaultBranch={repo.default_branch} current={activeBranch} canWrite={canWrite} onSelect={(b) => { setBranch(b); setTab('files'); }} /> : null}
         {tab === 'issues' && token ? <IssuesTab token={token} owner={owner} name={name} canWrite={canWrite} /> : null}
@@ -122,7 +153,7 @@ function InfoRow({ icon, label, value, last = false }: { icon: React.ReactNode; 
 }
 
 const styles = StyleSheet.create({
-  quickRow: { flexDirection: 'row', gap: 8 }, quickBtn: { flex: 1, minHeight: 46, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 4 }, quickText: { color: colors.muted, fontSize: 9, fontWeight: '800' },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, quickBtn: { flexGrow: 1, flexBasis: '22%', minHeight: 46, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 4 }, quickText: { color: colors.muted, fontSize: 9, fontWeight: '800' },
   tabs: { gap: 7, paddingVertical: 2 }, branchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10, paddingVertical: 7 }, branchText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
   archived: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#3A2F17', borderRadius: 10, padding: 10 }, archivedText: { color: colors.warning, fontSize: 10, fontWeight: '700' },
   loading: { paddingVertical: 55, alignItems: 'center', gap: 12 }, muted: { color: colors.muted, fontSize: 10, lineHeight: 16 },

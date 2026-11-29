@@ -2,20 +2,22 @@ import { useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { ChevronLeft, File, Folder, Pencil, Trash2, ExternalLink, FilePlus2, FileUp } from 'lucide-react-native';
+import { ChevronLeft, File, Folder, FolderInput, Pencil, MoveRight, Trash2, ExternalLink, FilePlus2, FileUp, Download } from 'lucide-react-native';
 import { colors } from '../../theme/colors';
 import { Button, Empty, ErrorBox, Loading } from '../ui';
+import { movePath } from '../../services/repoService';
 import { ContentEntry, FileContent, decodeBase64Text, deleteFile, getContents, getReadme, saveTextFile } from '../../services/repoService';
 import { formatBytesFromKb } from '../../services/githubApi';
 import { usePrefsStore } from '../../store/prefsStore';
 
-type Props = { token: string; owner: string; name: string; branch: string; canWrite: boolean };
+type Props = { token: string; owner: string; name: string; branch: string; canWrite: boolean; initialFile?: string | null; onDownloadZip?: (ref: string) => void; onDownloadFile?: (url: string, fileName: string) => void };
 
 const MAX_VIEW_BYTES = 300_000;
 
-export function FilesTab({ token, owner, name, branch, canWrite }: Props) {
-  const [path, setPath] = useState('');
-  const [openFile, setOpenFile] = useState<string | null>(null);
+export function FilesTab({ token, owner, name, branch, canWrite, initialFile, onDownloadZip, onDownloadFile }: Props) {
+  const [path, setPath] = useState(initialFile && initialFile.includes('/') ? initialFile.slice(0, initialFile.lastIndexOf('/')) : '');
+  const [openFile, setOpenFile] = useState<string | null>(initialFile ?? null);
+  const [movingFolder, setMovingFolder] = useState(false);
   const queryClient = useQueryClient();
 
   const listing = useQuery({
@@ -31,7 +33,7 @@ export function FilesTab({ token, owner, name, branch, canWrite }: Props) {
   if (openFile !== null) {
     return (
       <FileViewer
-        token={token} owner={owner} name={name} branch={branch} path={openFile} canWrite={canWrite}
+        token={token} owner={owner} name={name} branch={branch} path={openFile} canWrite={canWrite} onDownloadFile={onDownloadFile}
         onBack={() => setOpenFile(null)}
         onChanged={() => { void queryClient.invalidateQueries({ queryKey: ['repo-contents'] }); void queryClient.invalidateQueries({ queryKey: ['repo-commits'] }); }}
       />
@@ -46,9 +48,16 @@ export function FilesTab({ token, owner, name, branch, canWrite }: Props) {
       <View style={styles.crumbRow}>
         {path ? <Pressable onPress={() => setPath(parent)} style={styles.back}><ChevronLeft color={colors.accent} size={16} /></Pressable> : null}
         <Text style={styles.crumb} numberOfLines={1}>{`${name}/${path}`}</Text>
+        {onDownloadZip ? <Pressable onPress={() => onDownloadZip(branch)} style={styles.back}><Download color={colors.accent} size={16} /></Pressable> : null}
+        {canWrite && path ? <Pressable onPress={() => setMovingFolder(true)} style={styles.back}><FolderInput color={colors.accent} size={16} /></Pressable> : null}
         {canWrite ? <Pressable onPress={() => router.push({ pathname: '/upload-file', params: { repo: `${owner}/${name}`, branch, dir: path } })} style={styles.back}><FileUp color={colors.accent} size={16} /></Pressable> : null}
         {canWrite ? <Pressable onPress={() => setOpenFile(path ? `${path}/` : '')} style={styles.back}><FilePlus2 color={colors.accent} size={16} /></Pressable> : null}
       </View>
+
+      {movingFolder ? (
+        <MovePanel token={token} owner={owner} name={name} branch={branch} from={path} kind="folder" onCancel={() => setMovingFolder(false)}
+          onDone={() => { setMovingFolder(false); setPath(parent); void queryClient.invalidateQueries({ queryKey: ['repo-contents'] }); void queryClient.invalidateQueries({ queryKey: ['repo-commits'] }); }} />
+      ) : null}
 
       {listing.isPending ? <Loading text="Loading files…" /> : null}
       {listing.isError ? <ErrorBox message={listing.error.message} onRetry={() => listing.refetch()} /> : null}
@@ -80,7 +89,7 @@ export function FilesTab({ token, owner, name, branch, canWrite }: Props) {
   );
 }
 
-function FileViewer({ token, owner, name, branch, path, canWrite, onBack, onChanged }: Props & { path: string; onBack: () => void; onChanged: () => void }) {
+function FileViewer({ token, owner, name, branch, path, canWrite, onBack, onChanged, onDownloadFile }: Props & { path: string; onBack: () => void; onChanged: () => void }) {
   const isNew = path === '' || path.endsWith('/');
   const confirmDestructive = usePrefsStore((s) => s.confirmDestructive);
   const [editing, setEditing] = useState(isNew);
@@ -88,6 +97,7 @@ function FileViewer({ token, owner, name, branch, path, canWrite, onBack, onChan
   const [newName, setNewName] = useState(path);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [moving, setMoving] = useState(false);
 
   const fileQuery = useQuery({
     queryKey: ['repo-file', owner, name, branch, path],
@@ -157,19 +167,24 @@ function FileViewer({ token, owner, name, branch, path, canWrite, onBack, onChan
         </View>
       ) : null}
 
-      {canWrite && (editing || (data && data.text !== null)) ? (
+      {moving ? <MovePanel token={token} owner={owner} name={name} branch={branch} from={path} kind="file" onCancel={() => setMoving(false)} onDone={() => { onChanged(); onBack(); }} /> : null}
+
+      {canWrite && !moving && (editing || (data && data.text !== null)) ? (
         <View style={styles.field}><Text style={styles.label}>COMMIT MESSAGE (OPTIONAL)</Text><TextInput value={message} onChangeText={setMessage} placeholder={isNew ? 'Add file' : 'Update file'} placeholderTextColor={colors.subtle} style={styles.input} /></View>
       ) : null}
 
       {error ? <ErrorBox message={error} /> : null}
 
-      {canWrite ? (
+      {!isNew && data?.file.download_url && onDownloadFile ? <Button label="Download to phone" variant="ghost" icon={<Download color={colors.accent} size={15} />} onPress={() => onDownloadFile(data.file.download_url as string, data.file.name)} /> : null}
+
+      {canWrite && !moving ? (
         <View style={styles.actions}>
           {editing ? (
             <Button label={isNew ? 'Commit new file' : 'Commit changes'} onPress={() => { setError(''); save.mutate(); }} busy={save.isPending} />
           ) : data && data.text !== null ? (
             <>
               <Button label="Edit" variant="ghost" icon={<Pencil color={colors.accent} size={15} />} onPress={() => { setDraft(data.text ?? ''); setEditing(true); }} style={{ flex: 1 }} />
+              <Button label="Move" variant="ghost" icon={<MoveRight color={colors.accent} size={15} />} onPress={() => setMoving(true)} style={{ flex: 1 }} />
               <Button label="Delete" variant="danger" icon={<Trash2 color={colors.danger} size={15} />} onPress={askDelete} busy={remove.isPending} style={{ flex: 1 }} />
             </>
           ) : data ? (
@@ -177,6 +192,35 @@ function FileViewer({ token, owner, name, branch, path, canWrite, onBack, onChan
           ) : null}
         </View>
       ) : <Text style={styles.rowMeta}>You have read-only access to this repository.</Text>}
+    </View>
+  );
+}
+
+function MovePanel({ token, owner, name, branch, from, kind, onDone, onCancel }: { token: string; owner: string; name: string; branch: string; from: string; kind: 'file' | 'folder'; onDone: () => void; onCancel: () => void }) {
+  const [to, setTo] = useState(from);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const move = useMutation({
+    mutationFn: async () => {
+      const target = to.trim().replace(/^\/+|\/+$/g, '');
+      if (!target) throw new Error('Enter the new path.');
+      if (/(^|\/)\.\.(\/|$)|(^|\/)\.git(\/|$)/.test(target)) throw new Error('That path is not allowed.');
+      await movePath(token, owner, name, branch, from, target, message.trim() || `Move ${from} to ${target}`);
+    },
+    onSuccess: onDone,
+    onError: (e) => setError(e instanceof Error ? e.message : 'Move failed.')
+  });
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{kind === 'folder' ? 'MOVE OR RENAME FOLDER' : 'MOVE OR RENAME FILE'} — NEW PATH</Text>
+      <TextInput value={to} onChangeText={setTo} autoCapitalize="none" autoCorrect={false} style={styles.input} placeholder="new/path/name.ext" placeholderTextColor={colors.subtle} />
+      <Text style={styles.label}>COMMIT MESSAGE (OPTIONAL)</Text>
+      <TextInput value={message} onChangeText={setMessage} style={styles.input} placeholder={`Move ${from}`} placeholderTextColor={colors.subtle} />
+      {error ? <ErrorBox message={error} /> : null}
+      <View style={styles.actions}>
+        <Button label="Move in one commit" icon={<MoveRight color="#11182D" size={15} />} busy={move.isPending} onPress={() => { setError(''); move.mutate(); }} style={{ flex: 1 }} />
+        <Button label="Cancel" variant="ghost" onPress={onCancel} />
+      </View>
     </View>
   );
 }

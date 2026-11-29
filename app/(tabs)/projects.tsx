@@ -99,7 +99,7 @@ export default function Projects() {
   };
 
   return (
-    <Screen>
+    <Screen tabScreen>
       <View style={styles.headingRow}>
         <View style={{ flex: 1 }}><SectionTitle title="Local projects" subtitle="Browse a folder on your Android device." /></View>
         {rootUri ? <Pressable onPress={() => void refresh()} disabled={scanning} style={styles.iconButton}>{scanning ? <ActivityIndicator color={colors.accent} size="small" /> : <RefreshCw color={colors.accent} size={18} />}</Pressable> : null}

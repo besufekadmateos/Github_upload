@@ -3,6 +3,10 @@
 The workflow `.github/workflows/android-release.yml` builds a **release APK** in the cloud, so you do
 not need Android Studio or a PC. It runs `expo prebuild` + Gradle `assembleRelease`.
 
+> **Important:** pushing `.github/workflows/android-release.yml` from this app needs GitHub's `workflow` permission.
+> Update to v0.10.0, then in **Settings** disconnect and connect GitHub again and approve it. (Uploading the same
+> file from github.com or git works without this.)
+
 ## One-time setup
 1. Create a GitHub repository and upload **the contents of this project folder** to its root
    (so `.github/workflows/android-release.yml` and `package.json` are at the top level).

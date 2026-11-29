@@ -1,4 +1,16 @@
-# GitHub Manager — v0.9.0
+# GitHub Manager — v0.15.0
+
+**v0.15.0 adds repository (ZIP) and single-file download to the phone.**
+
+**v0.14.0 adds a GitHub Actions tab: watch runs, run workflows, re-run and cancel (great for the APK build).**
+
+**v0.13.0 adds branch comparison with pull request creation, fork, and repository insights.**
+
+**v0.12.0 adds move/rename for files and folders, a notifications inbox and a starred list.**
+
+**v0.11.0 adds code search and a Releases & tags manager.**
+
+**v0.10.0: fixes uploading hidden folders such as `.github/workflows` (needs a one-time reconnect to grant the `workflow` permission), fixes the bottom bar vs. Android navigation buttons, and adds issue/PR comments.**
 
 **v0.9.0 adds single-file upload to a chosen path and a GitHub Actions workflow that builds the release APK** — see `BUILD_APK.md`.
 

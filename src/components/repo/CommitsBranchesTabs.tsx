@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { Alert, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GitBranch, GitCommit, Lock, Plus, Trash2 } from 'lucide-react-native';
+import { GitBranch, GitCommit, GitCompare, Lock, Plus, Trash2 } from 'lucide-react-native';
 import { colors } from '../../theme/colors';
 import { Button, Empty, ErrorBox, Loading } from '../ui';
 import { createBranch, deleteBranch, firstLine, listBranches, listCommits } from '../../services/repoService';
@@ -101,6 +101,7 @@ export function BranchesTab({ token, owner, name, defaultBranch, current, onSele
               <Text style={styles.meta}>{b.name === defaultBranch ? 'Default · ' : ''}{active ? 'Viewing · ' : 'Tap to view · '}{b.commit.sha.slice(0, 7)}</Text>
             </View>
             {b.protected ? <Lock color={colors.warning} size={14} /> : null}
+            {b.name !== defaultBranch ? <Pressable onPress={() => router.push({ pathname: '/compare', params: { owner, name, base: defaultBranch, head: b.name } })} hitSlop={8}><GitCompare color={colors.accent} size={16} /></Pressable> : null}
             {canWrite && b.name !== defaultBranch && !b.protected ? (
               <Pressable onPress={() => askDelete(b.name)} hitSlop={8}><Trash2 color={colors.danger} size={16} /></Pressable>
             ) : null}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, CircleDot, GitPullRequest, MessageSquare, Plus } from 'lucide-react-native';
 import { colors } from '../../theme/colors';
@@ -68,7 +68,7 @@ export function IssuesTab({ token, owner, name, canWrite }: Props) {
       {kind === 'issues' && issues.data?.length === 0 ? <Empty text={`No ${state} issues.`} /> : null}
       {kind === 'issues' && issues.data?.map((issue) => (
         <View key={issue.number} style={styles.card}>
-          <Pressable onPress={() => Linking.openURL(issue.html_url)} style={styles.item}>
+          <Pressable onPress={() => router.push({ pathname: '/issue', params: { owner, name, number: String(issue.number) } })} style={styles.item}>
             {issue.state === 'open' ? <CircleDot color={colors.success} size={16} /> : <CircleCheck color={colors.accent} size={16} />}
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={styles.title}>{issue.title}</Text>

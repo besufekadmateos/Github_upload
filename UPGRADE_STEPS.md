@@ -144,3 +144,21 @@ Added `app/commit.tsx`, `app/pull.tsx`, `src/components/DiffView.tsx`, new calls
 
 ## Step 13 — v0.9.0 Single file upload and APK workflow
 Added `app/upload-file.tsx`, `getPathInfo`/`putFileBase64` in `repoService.ts`, `.github/workflows/android-release.yml`, `plugins/withReleaseSigning.js`, `BUILD_APK.md`. No new dependencies; `npx expo start -c` still works. To build the APK follow `BUILD_APK.md`.
+
+## Step 14 — v0.10.0 Fixes and comments
+`src/config/github.ts` now requests the `workflow` scope (reconnect once in Settings). Tab bar and `Screen` respect the Android bottom inset. Added `app/issue.tsx`, `src/components/CommentsSection.tsx`. No new dependencies.
+
+## Step 15 — v0.11.0 Search and releases
+Added `src/components/repo/SearchTab.tsx`, `ReleasesTab.tsx` and search/release/tag calls in `repoService.ts`. No new dependencies.
+
+## Step 16 — v0.12.0 Move, notifications, starred
+`movePath`, notifications and starred calls in `repoService.ts`; `app/notifications.tsx`, `app/starred.tsx`; MovePanel in `FilesTab.tsx`. No new dependencies.
+
+## Step 17 — v0.13.0 Compare, PR creation, fork, insights
+`app/compare.tsx`, `src/components/repo/InsightsCard.tsx`, compare/createPull/fork/contributors/activity calls in `repoService.ts`. No new dependencies.
+
+## Step 18 — v0.14.0 GitHub Actions
+`src/components/repo/ActionsTab.tsx` plus workflow run/job/artifact/dispatch calls in `repoService.ts`. No new dependencies.
+
+## Step 19 — v0.15.0 Downloads
+`src/services/downloadService.ts`, `src/components/repo/useDownload.ts`; download buttons in the repository header, Files tab, file viewer and Releases tab; remembered folder in `prefsStore` and Settings. No new dependencies.

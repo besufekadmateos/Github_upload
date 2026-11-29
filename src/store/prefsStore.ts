@@ -22,6 +22,7 @@ type PersistedPrefs = {
   sort: RepoSort;
   defaultCommitMessage: string;
   confirmDestructive: boolean;
+  downloadFolder: { uri: string; name: string } | null;
 };
 
 type PrefsState = PersistedPrefs & {
@@ -34,6 +35,7 @@ type PrefsState = PersistedPrefs & {
   setSort: (sort: RepoSort) => void;
   setDefaultCommitMessage: (value: string) => void;
   setConfirmDestructive: (value: boolean) => void;
+  setDownloadFolder: (folder: { uri: string; name: string } | null) => void;
   resetAll: () => void;
 };
 
@@ -45,7 +47,8 @@ const DEFAULTS: PersistedPrefs = {
   recentRepos: [],
   sort: 'updated',
   defaultCommitMessage: 'Update project files',
-  confirmDestructive: true
+  confirmDestructive: true,
+  downloadFolder: null
 };
 
 async function persist(state: PersistedPrefs) {
@@ -64,7 +67,8 @@ function pick(state: PrefsState): PersistedPrefs {
     recentRepos: state.recentRepos,
     sort: state.sort,
     defaultCommitMessage: state.defaultCommitMessage,
-    confirmDestructive: state.confirmDestructive
+    confirmDestructive: state.confirmDestructive,
+    downloadFolder: state.downloadFolder
   };
 }
 
@@ -104,6 +108,7 @@ export const usePrefsStore = create<PrefsState>((set, get) => {
     setSort: (sort) => update({ sort }),
     setDefaultCommitMessage: (value) => update({ defaultCommitMessage: value }),
     setConfirmDestructive: (value) => update({ confirmDestructive: value }),
+    setDownloadFolder: (folder) => update({ downloadFolder: folder }),
     resetAll: () => update({ ...DEFAULTS })
   };
 });

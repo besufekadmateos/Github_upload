@@ -81,6 +81,11 @@ async function toGitHubError(response: Response, notFound: GitHubErrorKind = 'no
   const status = response.status;
   const lower = apiMessage.toLowerCase();
 
+  // GitHub refuses changes under .github/workflows/ unless the token has the "workflow" scope.
+  if (lower.includes('workflow') && (lower.includes('scope') || lower.includes('refusing'))) {
+    return new GitHubError('permission', 'GitHub blocked files in .github/workflows/ because this sign-in lacks the "workflow" permission. Open Settings, disconnect, connect GitHub again and approve the new permission, then retry.', status);
+  }
+
   if (status === 401) return new GitHubError('auth', 'Your GitHub token is invalid or expired. Disconnect and connect again in Settings.', status);
   if (status === 403 || status === 429) {
     if (response.headers.get('x-ratelimit-remaining') === '0' || lower.includes('rate limit')) {
@@ -404,4 +409,22 @@ async function withRetry<T>(task: () => Promise<T>, attempts = 2): Promise<T> {
     }
   }
   throw lastError;
+}
+
+/**
+ * Scopes granted to an OAuth token (from the X-OAuth-Scopes header), or null when GitHub does not
+ * report them (fine-grained tokens) or the request fails.
+ */
+export async function getTokenScopes(token: string): Promise<string[] | null> {
+  try {
+    const response = await fetch(`${API_BASE}/user`, {
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': API_VERSION }
+    });
+    if (!response.ok) return null;
+    const header = response.headers.get('x-oauth-scopes');
+    if (header === null) return null;
+    return header.split(',').map((item) => item.trim()).filter(Boolean);
+  } catch {
+    return null;
+  }
 }

@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.15.0 — Download repositories and files
+- **Download a repository as a ZIP** of any branch or tag: the Download button on the repository screen (uses the branch you are viewing), the download icon in the Files tab, and a "Source code (ZIP)" row on every release and a download icon on every tag.
+- **Download a single file** from the file viewer ("Download to phone"). Works for binary and large files and for private repositories.
+- Progress is shown while downloading. The file is saved in a folder you choose with Android's folder picker (no storage permission needed); the folder is remembered and can be reset in Settings > Download folder.
+- Saving is limited to 150 MB per file because the copy into the chosen folder goes through memory. No new dependencies.
+
+## 0.14.0 — GitHub Actions
+- **Actions tab** in every repository: workflow runs with status, branch, trigger and duration; auto-refreshes every 10 s while something is running.
+- Tap a run to see its jobs and steps, build artifacts, and to **re-run all**, **re-run failed jobs** or **cancel**.
+- **Run a workflow** manually (workflows with a `workflow_dispatch` trigger, such as the Android APK build) on any branch or tag.
+- Logs and artifact downloads open on GitHub. No new dependencies.
+
+## 0.13.0 — Compare branches, pull request creation, fork, insights
+- **Compare branches** (`app/compare.tsx`): choose base and head, see ahead/behind, commits and file diffs; open from the compare icon on any branch in the Branches tab.
+- **Create a pull request** right from the comparison (title, description) and jump straight to its review screen.
+- **Fork** button for repositories you do not own.
+- **Overview insights**: 52-week commit activity chart and top contributors.
+- API helper now tolerates empty 202 responses (statistics still being computed). No new dependencies.
+
+## 0.12.0 — Move/rename, notifications, starred
+- **Move / rename** a file (Move button in the file view) or a whole folder (folder icon in the Files tab). Done with the Git Data API in a single commit that reuses existing blobs, so it works for binary and large files. Refuses to overwrite existing paths or move a folder into itself.
+- **Notifications inbox** (`app/notifications.tsx`): unread/all, mark one or all as read, tap to open the issue, pull request, commit or repository inside the app.
+- **Starred repositories** (`app/starred.tsx`) with filter; tap to open.
+- Overview quick actions for Notifications and Starred. No new dependencies.
+
+## 0.11.0 — Code search, releases and tags
+- **Search tab** in every repository: search file contents (default branch) and tap a result to open the file in the Files tab.
+- **Releases tab**: list releases with their downloadable files, create a release (tag, title, notes or auto-generated notes, pre-release, draft) from the default branch, delete a release, and view tags. A new `v*` tag also triggers the Android APK workflow.
+- No new dependencies.
+
+## 0.10.0 — Hidden folders / workflow upload fix, Android navigation bar fix, comments
+- **Fixed: uploading `.github/workflows/*` failed.** GitHub rejects workflow files unless the OAuth token has the `workflow` scope; the app only requested `read:user` and `repo`. The app now requests `workflow` too. **Existing users must disconnect and connect again once** (Settings) to grant it.
+- Before uploading, the app checks the token's scopes and, if the upload contains `.github/workflows/` files but the permission is missing, shows a warning with a **Reconnect** button instead of failing after the fact. GitHub's rejection is also translated into a clear message (upload and file editor).
+- Hidden files/folders (names starting with a dot, e.g. `.github`, `.gitignore`, `.env.example`) are uploaded; the preview shows how many hidden files are included. Secret-like files (`.env`, keys, `.npmrc`) stay excluded by default as before.
+- **Fixed: bottom tab bar overlapped Android's navigation buttons/gesture bar.** The tab bar now grows by the system bottom inset, and every non-tab screen pads its content by the inset so the last items are never covered.
+- **Comments:** new Issue screen (description, comments, add/delete your own comments, close/reopen) and a comments section on pull requests.
+- No new npm dependencies.
+
 ## 0.9.0 — Single file upload and cloud APK build
 - **Upload a single file** (`app/upload-file.tsx`): pick any file (up to 25 MB), choose repository and branch, type the target path (folders are created automatically), and commit. It checks whether the path already exists and warns before replacing, retries once if the file changed meanwhile, and records the upload in history.
 - Entry points: Overview quick action, and the new upload button in a repository's Files tab (pre-fills repository, branch and current folder).
