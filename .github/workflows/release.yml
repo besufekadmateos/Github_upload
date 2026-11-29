@@ -97,7 +97,7 @@ jobs:
           files: ${{ steps.apk.outputs.name }}
           generate_release_notes: true
 
-        uses: actions/checkout@v4
+       uses: actions/checkout@v4
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
