@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 
 const TOKEN_KEY = 'github-manager.auth.v1';
@@ -163,29 +164,133 @@ export async function getGitHubUser(accessToken: string): Promise<GitHubUser> {
   return response.json() as Promise<GitHubUser>;
 }
 
-export async function saveSession(session: StoredSession): Promise<void> {
-  ensureNativeSecureStorage();
-  await SecureStore.setItemAsync(TOKEN_KEY, JSON.stringify(session), {
-    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
-  });
+export type StorageMode = 'secure' | 'private-file';
+export type SessionReadResult = { session: StoredSession | null; mode: StorageMode | null; error: string | null };
+
+export const FALLBACK_NOTICE = 'Secure storage is not working on this device, so your sign-in is kept in the app\'s private storage instead. It is still protected by Android\'s app sandbox.';
+const FALLBACK_FILE = `${FileSystem.documentDirectory ?? ''}github-manager-session.json`;
+
+/** Keep the stored session small (SecureStore is meant for values under ~2 KB). */
+function slimSession(session: StoredSession): StoredSession {
+  const u = session.user;
+  return {
+    accessToken: session.accessToken,
+    savedAt: session.savedAt,
+    user: {
+      id: u.id, login: u.login, name: u.name ?? null, avatar_url: u.avatar_url, html_url: u.html_url,
+      bio: u.bio ? u.bio.slice(0, 160) : null, public_repos: u.public_repos ?? 0, followers: u.followers ?? 0
+    }
+  };
 }
 
-export async function readSession(): Promise<StoredSession | null> {
-  ensureNativeSecureStorage();
-  const raw = await SecureStore.getItemAsync(TOKEN_KEY);
+function parseSession(raw: string | null): StoredSession | null {
   if (!raw) return null;
-
   try {
     const parsed = JSON.parse(raw) as StoredSession;
-    if (!parsed.accessToken || !parsed.user?.login) return null;
-    return parsed;
+    return parsed.accessToken && parsed.user?.login ? parsed : null;
   } catch {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
     return null;
   }
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Android Keystore can be briefly unavailable right after a cold start, so retry a few times. */
+async function withRetry<T>(job: () => Promise<T>, delays = [0, 400, 1200]): Promise<T> {
+  let lastError: unknown;
+  for (const delay of delays) {
+    if (delay) await sleep(delay);
+    try { return await job(); } catch (error) { lastError = error; }
+  }
+  throw lastError;
+}
+
+async function removeFallbackFile() {
+  if (FileSystem.documentDirectory) await FileSystem.deleteAsync(FALLBACK_FILE, { idempotent: true }).catch(() => undefined);
+}
+
+/**
+ * Saves the session and verifies it by reading it back. Prefers Android secure storage; if that
+ * does not work on this device it falls back to the app's private storage so the user stays signed in.
+ */
+export async function saveSession(session: StoredSession): Promise<{ mode: StorageMode }> {
+  ensureNativeSecureStorage();
+  const payload = JSON.stringify(slimSession(session));
+
+  try {
+    await withRetry(() => SecureStore.setItemAsync(TOKEN_KEY, payload));
+    const back = await withRetry(() => SecureStore.getItemAsync(TOKEN_KEY));
+    if (back === payload) {
+      await removeFallbackFile();
+      return { mode: 'secure' };
+    }
+  } catch (error) {
+    console.warn('Secure storage failed, using private storage fallback:', error);
+  }
+
+  if (FileSystem.documentDirectory) {
+    try {
+      await FileSystem.writeAsStringAsync(FALLBACK_FILE, payload);
+      const back = await FileSystem.readAsStringAsync(FALLBACK_FILE);
+      if (back === payload) return { mode: 'private-file' };
+    } catch (error) {
+      console.warn('Private storage fallback failed:', error);
+    }
+  }
+  throw new Error('This device could not save your GitHub sign-in, so you will need to connect again next time you open the app.');
+}
+
+export async function readSession(): Promise<SessionReadResult> {
+  ensureNativeSecureStorage();
+  let secureProblem = false;
+
+  try {
+    const raw = await withRetry(() => SecureStore.getItemAsync(TOKEN_KEY));
+    if (raw) {
+      const parsed = parseSession(raw);
+      if (parsed) return { session: parsed, mode: 'secure', error: null };
+      await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined); // corrupt entry
+    }
+  } catch (error) {
+    secureProblem = true;
+    console.warn('Unable to read secure storage:', error);
+  }
+
+  if (FileSystem.documentDirectory) {
+    try {
+      const info = await FileSystem.getInfoAsync(FALLBACK_FILE);
+      if (info.exists) {
+        const parsed = parseSession(await FileSystem.readAsStringAsync(FALLBACK_FILE));
+        if (parsed) return { session: parsed, mode: 'private-file', error: null };
+      }
+    } catch (error) {
+      console.warn('Unable to read private storage:', error);
+    }
+  }
+
+  return {
+    session: null,
+    mode: null,
+    error: secureProblem ? 'Your saved GitHub sign-in could not be read from secure storage. Tap "Try again", or connect again.' : null
+  };
+}
+
 export async function deleteSession(): Promise<void> {
   ensureNativeSecureStorage();
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => undefined);
+  await removeFallbackFile();
+}
+
+/** Checks a saved token without throwing on network trouble (offline must not log you out). */
+export async function checkToken(accessToken: string): Promise<{ state: 'valid'; user: GitHubUser } | { state: 'invalid' } | { state: 'unknown' }> {
+  try {
+    const response = await fetch(`${API_BASE}/user`, {
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${accessToken}`, 'X-GitHub-Api-Version': '2022-11-28' }
+    });
+    if (response.status === 401) return { state: 'invalid' };
+    if (!response.ok) return { state: 'unknown' };
+    return { state: 'valid', user: await response.json() as GitHubUser };
+  } catch {
+    return { state: 'unknown' };
+  }
 }

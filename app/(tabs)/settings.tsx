@@ -28,7 +28,7 @@ function SettingRow({ icon, title, detail, last = false }: { icon: React.ReactNo
 }
 
 export default function Settings() {
-  const { user, isConnected, connect, disconnect } = useAuthStore();
+  const { user, isConnected, connect, disconnect, sessionNotice, hydrate } = useAuthStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [deviceAuth, setDeviceAuth] = useState<DeviceAuthorization | null>(null);
@@ -126,6 +126,16 @@ export default function Settings() {
   return (
     <Screen tabScreen>
       <SectionTitle title="Settings" subtitle="Account, security and application preferences." />
+
+      {sessionNotice ? (
+        <View style={styles.noticeBox}>
+          <CircleAlert color={colors.warning} size={16} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Text style={styles.noticeText}>{sessionNotice}</Text>
+            {!isConnected ? <Pressable onPress={() => void hydrate()}><Text style={styles.noticeAction}>Try again</Text></Pressable> : null}
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.account}>
         {isConnected && user?.avatar_url ? (
@@ -255,6 +265,9 @@ const styles = StyleSheet.create({
   statValue: { color: colors.text, fontSize: 20, fontWeight: '900' },
   statLabel: { color: colors.subtle, fontSize: 8, fontWeight: '900', letterSpacing: 1 },
   statDivider: { height: 34, width: 1, backgroundColor: colors.border },
+  noticeBox: { flexDirection: 'row', gap: 10, backgroundColor: '#3A2F17', borderRadius: 12, padding: 12 },
+  noticeText: { color: '#F2D58B', fontSize: 10, lineHeight: 15 },
+  noticeAction: { color: colors.accent, fontSize: 10, fontWeight: '800' },
   disconnectButton: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   disconnectText: { color: colors.danger, fontSize: 10, fontWeight: '800' },
   errorBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 12, borderRadius: 12, backgroundColor: '#351F2A', borderWidth: 1, borderColor: '#663443' },

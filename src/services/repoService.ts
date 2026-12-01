@@ -488,3 +488,51 @@ export async function listWorkflows(token: string, owner: string, name: string):
 export async function dispatchWorkflow(token: string, owner: string, name: string, workflowId: number, ref: string): Promise<void> {
   await call(token, `${repoPath(owner, name)}/actions/workflows/${workflowId}/dispatches`, { method: 'POST', body: { ref } });
 }
+
+// ---------- v0.16.0: repository creation wizard ----------
+export type LicenseTemplate = { key: string; name: string; spdx_id: string | null };
+export type Organization = { login: string; avatar_url: string };
+
+export async function listGitignoreTemplates(token: string): Promise<string[]> {
+  const { data } = await call<string[]>(token, '/gitignore/templates');
+  return data;
+}
+export async function listLicenseTemplates(token: string): Promise<LicenseTemplate[]> {
+  const { data } = await call<LicenseTemplate[]>(token, '/licenses?featured=true&per_page=30');
+  return data;
+}
+/** Organizations the user can see; returns [] when the token cannot list them. */
+export async function listOrganizations(token: string): Promise<Organization[]> {
+  try {
+    const { data } = await call<Organization[]>(token, '/user/orgs?per_page=50');
+    return data;
+  } catch {
+    return [];
+  }
+}
+
+export type CreateRepoInput = {
+  owner?: string;                 // organization login; omit for the personal account
+  name: string; description?: string; homepage?: string; private: boolean;
+  auto_init: boolean; gitignore_template?: string; license_template?: string;
+  topics?: string[];
+};
+
+export async function createRepo(token: string, input: CreateRepoInput): Promise<import('./githubApi').GitHubRepository> {
+  const { owner, topics, ...rest } = input;
+  const body = {
+    name: rest.name.trim(),
+    description: rest.description?.trim() || undefined,
+    homepage: rest.homepage?.trim() || undefined,
+    private: rest.private,
+    auto_init: rest.auto_init || Boolean(rest.gitignore_template) || Boolean(rest.license_template),
+    gitignore_template: rest.gitignore_template || undefined,
+    license_template: rest.license_template || undefined,
+    has_issues: true, has_projects: true, has_wiki: true
+  };
+  const { data } = await call<import('./githubApi').GitHubRepository>(token, owner ? `/orgs/${encodeURIComponent(owner)}/repos` : '/user/repos', { method: 'POST', body });
+  if (topics?.length) {
+    try { await replaceTopics(token, data.owner.login, data.name, topics); } catch { /* topics are optional */ }
+  }
+  return data;
+}

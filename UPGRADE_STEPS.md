@@ -162,3 +162,6 @@ Added `src/components/repo/SearchTab.tsx`, `ReleasesTab.tsx` and search/release/
 
 ## Step 19 — v0.15.0 Downloads
 `src/services/downloadService.ts`, `src/components/repo/useDownload.ts`; download buttons in the repository header, Files tab, file viewer and Releases tab; remembered folder in `prefsStore` and Settings. No new dependencies.
+
+## Step 20 — v0.16.0 Saved sign-in + creation wizard
+`src/services/githubAuth.ts` (slim, verified, retrying session storage with fallback), `src/store/authStore.ts` (restore, background token check, notices), `app/_layout.tsx` (waits for restore), Settings notice banner; `app/repository/create.tsx` wizard with `createRepo`, templates and organizations in `repoService.ts`. No new dependencies.

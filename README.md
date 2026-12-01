@@ -1,4 +1,6 @@
-# GitHub Manager — v0.15.0
+# GitHub Manager — v0.16.0
+
+**v0.16.0 keeps you signed in between launches (verified, retrying secure storage with a private-storage fallback) and adds a richer Create repository wizard.**
 
 **v0.15.0 adds repository (ZIP) and single-file download to the phone.**
 

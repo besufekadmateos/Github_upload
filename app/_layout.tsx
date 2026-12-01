@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { useAuthStore } from '../src/store/authStore';
 import { usePrefsStore } from '../src/store/prefsStore';
 
@@ -9,11 +10,22 @@ export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
   const hydrateAuth = useAuthStore((state) => state.hydrate);
   const hydratePrefs = usePrefsStore((state) => state.hydrate);
+  const authReady = useAuthStore((state) => state.isHydrated);
 
   useEffect(() => {
     void hydrateAuth();
     void hydratePrefs();
   }, [hydrateAuth, hydratePrefs]);
+
+  // Do not draw any screen until the saved sign-in has been restored, so the app never flashes a logged-out state.
+  if (!authReady) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#090D16', alignItems: 'center', justifyContent: 'center' }}>
+        <StatusBar style="light" />
+        <ActivityIndicator color="#B4BEFF" />
+      </View>
+    );
+  }
 
   return (
     <QueryClientProvider client={queryClient}>

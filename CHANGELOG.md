@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0 — Saved sign-in fix and repository creation wizard
+- **Fixed: GitHub login was required on every app open.** Causes found and fixed:
+  - The whole GitHub profile response (about 2 KB) was stored next to the token in secure storage; only a small profile is stored now.
+  - Saving was never verified. The app now reads the session back after saving. If Android secure storage does not work on the device, it falls back to the app's private storage (with a notice in Settings) so you stay signed in.
+  - Reading failures looked like "not signed in". Reads now retry (the Android keystore can be briefly unavailable at cold start) and, if they still fail, Settings shows a message with **Try again** instead of silently logging you out.
+  - Screens could draw before the saved session was restored. The app now waits for it (with a 10 s safety timeout) before showing anything.
+  - The token is verified quietly in the background after start. Only a definite rejection by GitHub (revoked token) signs you out; being offline never does.
+- **Create repository wizard**: choose owner (you or an organization), description, topics, visibility, `.gitignore` template (searchable), licence, README, and optionally open the upload screen right after creating.
+- No new dependencies.
+
 ## 0.15.0 — Download repositories and files
 - **Download a repository as a ZIP** of any branch or tag: the Download button on the repository screen (uses the branch you are viewing), the download icon in the Files tab, and a "Source code (ZIP)" row on every release and a download icon on every tag.
 - **Download a single file** from the file viewer ("Download to phone"). Works for binary and large files and for private repositories.
