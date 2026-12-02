@@ -18,12 +18,13 @@ import { SettingsTab } from '../../../src/components/repo/SettingsTab';
 import { SearchTab } from '../../../src/components/repo/SearchTab';
 import { ReleasesTab } from '../../../src/components/repo/ReleasesTab';
 import { ActionsTab } from '../../../src/components/repo/ActionsTab';
+import { AccessTab } from '../../../src/components/repo/AccessTab';
 import { isStarred, listBranches, setStarred, forkRepository } from '../../../src/services/repoService';
 import { useRepoDownload } from '../../../src/components/repo/useDownload';
 import { InsightsCard } from '../../../src/components/repo/InsightsCard';
 
-type TabKey = 'overview' | 'files' | 'search' | 'commits' | 'branches' | 'issues' | 'actions' | 'releases' | 'settings';
-const TABS: Array<[TabKey, string]> = [['overview', 'Overview'], ['files', 'Files'], ['search', 'Search'], ['commits', 'Commits'], ['branches', 'Branches'], ['issues', 'Issues & PRs'], ['actions', 'Actions'], ['releases', 'Releases'], ['settings', 'Settings']];
+type TabKey = 'overview' | 'files' | 'search' | 'commits' | 'branches' | 'issues' | 'actions' | 'releases' | 'access' | 'settings';
+const TABS: Array<[TabKey, string]> = [['overview', 'Overview'], ['files', 'Files'], ['search', 'Search'], ['commits', 'Commits'], ['branches', 'Branches'], ['issues', 'Issues & PRs'], ['actions', 'Actions'], ['releases', 'Releases'], ['access', 'Access'], ['settings', 'Settings']];
 
 function formatLanguageBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -100,9 +101,9 @@ export default function RepositoryDetail() {
           </View>
         ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-          {TABS.filter(([key]) => key !== 'settings' || repo.permissions?.admin).map(([key, label]) => <Chip key={key} label={label} active={tab === key} onPress={() => { if (key === 'files') setOpenPath(null); setTab(key); }} />)}
+          {TABS.filter(([key]) => (key !== 'settings' && key !== 'access') || repo.permissions?.admin).map(([key, label]) => <Chip key={key} label={label} active={tab === key} onPress={() => { if (key === 'files') setOpenPath(null); setTab(key); }} />)}
         </ScrollView>
-        {tab !== 'overview' && tab !== 'settings' && tab !== 'issues' && tab !== 'releases' && tab !== 'search' && tab !== 'actions' ? (
+        {tab !== 'overview' && tab !== 'settings' && tab !== 'issues' && tab !== 'releases' && tab !== 'search' && tab !== 'actions' && tab !== 'access' ? (
           <View style={styles.branchBar}><GitBranch color={colors.accent} size={14} /><Text style={styles.branchText}>Branch:</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {(branchesQuery.data?.map((b) => b.name) ?? [repo.default_branch]).map((b) => <Chip key={b} label={b} active={b === activeBranch} onPress={() => setBranch(b)} />)}
@@ -137,6 +138,7 @@ export default function RepositoryDetail() {
         {tab === 'files' && token ? <FilesTab key={openPath ?? 'root'} initialFile={openPath} onDownloadZip={download.downloadZip} onDownloadFile={download.downloadFile} token={token} owner={owner} name={name} branch={activeBranch} canWrite={canWrite} /> : null}
         {tab === 'search' && token ? <SearchTab token={token} owner={owner} name={name} onOpenFile={(path) => { setBranch(repo.default_branch); setOpenPath(path); setTab('files'); }} /> : null}
         {tab === 'actions' && token ? <ActionsTab token={token} owner={owner} name={name} defaultBranch={repo.default_branch} canWrite={canWrite} /> : null}
+        {tab === 'access' && token ? <AccessTab token={token} owner={owner} name={name} me={me} /> : null}
         {tab === 'releases' && token ? <ReleasesTab onDownloadZip={download.downloadZip} token={token} owner={owner} name={name} defaultBranch={repo.default_branch} canWrite={canWrite} /> : null}
         {tab === 'commits' && token ? <CommitsTab token={token} owner={owner} name={name} branch={activeBranch} /> : null}
         {tab === 'branches' && token ? <BranchesTab token={token} owner={owner} name={name} defaultBranch={repo.default_branch} current={activeBranch} canWrite={canWrite} onSelect={(b) => { setBranch(b); setTab('files'); }} /> : null}

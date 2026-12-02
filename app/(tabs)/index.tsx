@@ -1,7 +1,7 @@
 import { Text, View, StyleSheet, Pressable } from 'react-native';
 import {
   ArrowRight, ArrowUpRight, GitBranch, Github, FolderOpen,
-  Plus, FileUp, Bell, Star, UploadCloud, Clock3, CircleCheck, Sparkles
+  Plus, FileUp, Layers, Bell, Star, FileText, UploadCloud, Clock3, CircleCheck, Sparkles
 } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { Screen } from '../../src/components/Screen';
@@ -128,8 +128,10 @@ export default function Dashboard() {
       <View style={styles.actions}>
         <QuickAction icon={<Github color={colors.accent} size={19} />} title="Browse repositories" subtitle="Find and manage your GitHub repos" onPress={() => router.push('/repositories')} tint={colors.accent} />
         <QuickAction icon={<FolderOpen color={colors.success} size={19} />} title="Local project library" subtitle="Choose a project from your device" onPress={() => router.push('/projects')} tint={colors.success} />
+        <QuickAction icon={<FileText color={colors.accent} size={19} />} title="Gists" subtitle="Notes and code snippets" onPress={() => router.push('/gists')} tint={colors.accent} />
         <QuickAction icon={<Bell color={colors.warning} size={19} />} title="Notifications" subtitle="Mentions, reviews and activity" onPress={() => router.push('/notifications')} tint={colors.warning} />
         <QuickAction icon={<Star color={colors.warning} size={19} />} title="Starred" subtitle="Repositories you starred" onPress={() => router.push('/starred')} tint={colors.warning} />
+        <QuickAction icon={<Layers color={colors.success} size={19} />} title="Upload ZIP versions" subtitle="Several ZIPs, uploaded in order" onPress={() => router.push('/upload-versions')} tint={colors.success} />
         <QuickAction icon={<FileUp color={colors.accent} size={19} />} title="Upload a single file" subtitle="Pick a file and choose its path" onPress={() => router.push('/upload-file')} tint={colors.accent} />
         <QuickAction icon={<Plus color={colors.warning} size={19} />} title="New upload" subtitle="Start preparing files for a commit" onPress={() => router.push('/upload')} tint={colors.warning} />
       </View>

@@ -68,6 +68,28 @@ export async function pickZipFile(): Promise<PickedZip | null> {
   return { uri: asset.uri, name, size: typeof asset.size === 'number' ? asset.size : null };
 }
 
+/**
+ * Opens the document picker for several ZIP files at once. Files that are not ZIPs or are too large are
+ * skipped and reported, so one bad file does not lose the rest of the selection.
+ */
+export async function pickZipFiles(): Promise<{ picked: PickedZip[]; skipped: string[] }> {
+  const result = await DocumentPicker.getDocumentAsync({
+    type: ['application/zip', 'application/x-zip-compressed', 'application/x-zip', 'application/octet-stream'],
+    copyToCacheDirectory: false,
+    multiple: true
+  });
+  if (result.canceled || !result.assets?.length) return { picked: [], skipped: [] };
+  const picked: PickedZip[] = [];
+  const skipped: string[] = [];
+  for (const asset of result.assets) {
+    const name = asset.name || 'project.zip';
+    if (!/\.zip$/i.test(name) && !/zip/i.test(asset.mimeType || '')) { skipped.push(`${name} (not a ZIP file)`); continue; }
+    if (typeof asset.size === 'number' && asset.size > MAX_ZIP_BYTES) { skipped.push(`${name} (larger than ${MAX_ZIP_BYTES / 1048576} MB)`); continue; }
+    picked.push({ uri: asset.uri, name, size: typeof asset.size === 'number' ? asset.size : null });
+  }
+  return { picked, skipped };
+}
+
 /** Copies, extracts, unwraps, and scans a picked ZIP. Cleans up on failure. */
 export async function prepareZipProject(
   picked: PickedZip,

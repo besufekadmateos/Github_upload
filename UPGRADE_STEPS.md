@@ -165,3 +165,12 @@ Added `src/components/repo/SearchTab.tsx`, `ReleasesTab.tsx` and search/release/
 
 ## Step 20 — v0.16.0 Saved sign-in + creation wizard
 `src/services/githubAuth.ts` (slim, verified, retrying session storage with fallback), `src/store/authStore.ts` (restore, background token check, notices), `app/_layout.tsx` (waits for restore), Settings notice banner; `app/repository/create.tsx` wizard with `createRepo`, templates and organizations in `repoService.ts`. No new dependencies.
+
+## Step 21 — v0.17.0 Multi-ZIP version upload
+`app/upload-versions.tsx`, `src/components/RepoBranchPicker.tsx`, `src/utils/versionUtils.ts`; `replaceMode` in `uploadProject`; `pickZipFiles` in `zipService.ts`; `createTagRef` in `repoService.ts`. No new dependencies.
+
+## Step 22 — v0.18.0 Gists and access
+`app/gists.tsx`, `app/gist.tsx`, `src/components/repo/AccessTab.tsx`, gist and collaborator calls in `repoService.ts`; `gist` added to `GITHUB_SCOPES`. No new dependencies.
+
+## Step 23 — v0.19.0 Offline cache
+`src/services/queryPersistence.ts`; `app/_layout.tsx` restores the cache before the first screen and saves while signed in; `offlineCache` preference and Settings controls. No new dependencies.

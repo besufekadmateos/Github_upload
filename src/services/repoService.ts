@@ -536,3 +536,59 @@ export async function createRepo(token: string, input: CreateRepoInput): Promise
   }
   return data;
 }
+
+/** Creates a lightweight tag pointing at a commit. */
+export async function createTagRef(token: string, owner: string, name: string, tag: string, sha: string): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/git/refs`, { method: 'POST', body: { ref: `refs/tags/${tag}`, sha } });
+}
+
+// ---------- v0.18.0: collaborators and gists ----------
+export type Collaborator = {
+  login: string; avatar_url: string; html_url: string; role_name?: string;
+  permissions?: { admin: boolean; maintain?: boolean; push: boolean; triage?: boolean; pull: boolean };
+};
+export type Invitation = { id: number; invitee: { login: string } | null; permissions: string; created_at: string };
+export type RepoRole = 'pull' | 'triage' | 'push' | 'maintain' | 'admin';
+
+export async function listCollaborators(token: string, owner: string, name: string): Promise<Collaborator[]> {
+  const { data } = await call<Collaborator[]>(token, `${repoPath(owner, name)}/collaborators?per_page=100`);
+  return data;
+}
+export async function listInvitations(token: string, owner: string, name: string): Promise<Invitation[]> {
+  const { data } = await call<Invitation[]>(token, `${repoPath(owner, name)}/invitations?per_page=100`);
+  return data;
+}
+/** Adds a collaborator (sends an invitation) or changes the role of an existing one. */
+export async function setCollaborator(token: string, owner: string, name: string, username: string, permission: RepoRole): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/collaborators/${encodeURIComponent(username.trim())}`, { method: 'PUT', body: { permission } });
+}
+export async function removeCollaborator(token: string, owner: string, name: string, username: string): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/collaborators/${encodeURIComponent(username)}`, { method: 'DELETE' });
+}
+export async function cancelInvitation(token: string, owner: string, name: string, id: number): Promise<void> {
+  await call(token, `${repoPath(owner, name)}/invitations/${id}`, { method: 'DELETE' });
+}
+
+export type GistFile = { filename: string; size: number; language: string | null; raw_url: string; content?: string; truncated?: boolean };
+export type GistItem = { id: string; description: string | null; public: boolean; html_url: string; created_at: string; updated_at: string; files: Record<string, GistFile> };
+
+export async function listGists(token: string): Promise<GistItem[]> {
+  const { data } = await call<GistItem[]>(token, '/gists?per_page=50');
+  return data;
+}
+export async function getGist(token: string, id: string): Promise<GistItem> {
+  const { data } = await call<GistItem>(token, `/gists/${encodeURIComponent(id)}`);
+  return data;
+}
+export async function createGist(token: string, input: { description: string; public: boolean; filename: string; content: string }): Promise<GistItem> {
+  const { data } = await call<GistItem>(token, '/gists', { method: 'POST', body: { description: input.description.trim(), public: input.public, files: { [input.filename.trim()]: { content: input.content } } } });
+  return data;
+}
+/** files: { name: { content } } edits/adds, { name: null } deletes, { name: { filename: 'new' } } renames. */
+export async function updateGist(token: string, id: string, input: { description?: string; files?: Record<string, { content?: string; filename?: string } | null> }): Promise<GistItem> {
+  const { data } = await call<GistItem>(token, `/gists/${encodeURIComponent(id)}`, { method: 'PATCH', body: input });
+  return data;
+}
+export async function deleteGist(token: string, id: string): Promise<void> {
+  await call(token, `/gists/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}

@@ -7,7 +7,7 @@
  * logged, stored, or included in error messages.
  */
 import type { GitHubRepository } from './githubApi';
-import { applyTargetPrefix, encodeGitHubPath, findPathConflicts, getPathProblem } from '../utils/pathUtils';
+import { applyTargetPrefix, encodeGitHubPath, findPathConflicts, getPathProblem, normalizeTargetPrefix } from '../utils/pathUtils';
 
 const API_BASE = 'https://api.github.com';
 const API_VERSION = '2022-11-28';
@@ -186,6 +186,8 @@ export type UploadResult = {
   commitSha: string | null;
   repositoryUrl: string;
   cancelled: boolean;
+  /** Files removed because they are not part of the uploaded set (replace mode only). */
+  deleted?: number;
 };
 
 export type UploadOptions = {
@@ -198,6 +200,12 @@ export type UploadOptions = {
   files: UploadItem[];
   strategy: UploadStrategy;
   readBase64: (file: UploadItem) => Promise<string>;
+  /**
+   * Mirror mode: after the commit, the branch (inside targetPrefix, or the whole repository when there is
+   * no prefix) contains exactly the uploaded files. Files that are not in the upload are removed in the
+   * same commit. Needs the Git Data API, so it is not used for empty repositories.
+   */
+  replaceMode?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: UploadProgress) => void;
 };
@@ -266,7 +274,7 @@ export async function uploadProject(options: UploadOptions): Promise<UploadResul
     return false;
   });
 
-  const strategy = chooseStrategy(uploadable.map((entry) => entry.item), options.strategy, repoIsEmpty);
+  const strategy = options.replaceMode && !repoIsEmpty ? 'gitdata' : chooseStrategy(uploadable.map((entry) => entry.item), options.strategy, repoIsEmpty);
   const base: Omit<UploadResult, 'cancelled' | 'commitUrl' | 'commitSha'> = { strategy, uploaded, failures, repositoryUrl: repository.html_url };
 
   const readContent = async (item: UploadItem): Promise<string> => {
@@ -306,7 +314,7 @@ export async function uploadProject(options: UploadOptions): Promise<UploadResul
   // ---------------- Git Data API: blobs → tree → one commit → move ref ----------------
   const commitInfo = await request<{ tree: { sha: string } }>(token, `${repoPath(owner, repo)}/git/commits/${headSha}`, { signal });
   const baseTreeSha = commitInfo!.data.tree.sha;
-  const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string }> = [];
+  const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string | null }> = [];
   const succeeded: string[] = [];
 
   let cursor = 0;
@@ -344,6 +352,22 @@ export async function uploadProject(options: UploadOptions): Promise<UploadResul
     return { ...base, commitUrl: null, commitSha: null, cancelled: false };
   }
 
+  // Mirror mode: remove files that exist in the branch (inside the target folder) but not in this upload.
+  // Files that failed to upload are kept, so a read error can never delete the previous copy.
+  let deleted = 0;
+  if (options.replaceMode) {
+    const scope = normalizeTargetPrefix(options.targetPrefix);
+    const listing = await request<{ truncated?: boolean; tree: Array<{ path: string; type: string }> }>(token, `${repoPath(owner, repo)}/git/trees/${baseTreeSha}?recursive=1`, { signal });
+    if (listing!.data.truncated) throw new GitHubError('validation', 'This repository is too large to replace safely in one step. Use "Add on top" or "Separate folders" instead.');
+    const keep = new Set<string>([...treeEntries.map((entry) => entry.path), ...failures.map((failure) => failure.targetPath)]);
+    for (const entry of listing!.data.tree) {
+      if (entry.type !== 'blob' || keep.has(entry.path)) continue;
+      if (scope && !entry.path.startsWith(`${scope}/`)) continue;
+      treeEntries.push({ path: entry.path, mode: '100644', type: 'blob', sha: null });
+      deleted += 1;
+    }
+  }
+
   emit('committing', null);
   treeEntries.sort((a, b) => a.path.localeCompare(b.path));
   const tree = await request<{ sha: string }>(token, `${repoPath(owner, repo)}/git/trees`, {
@@ -357,7 +381,7 @@ export async function uploadProject(options: UploadOptions): Promise<UploadResul
   });
   uploaded.push(...succeeded);
   emit('done', null);
-  return { ...base, commitUrl: commit!.data.html_url, commitSha: commit!.data.sha, cancelled: false };
+  return { ...base, deleted, commitUrl: commit!.data.html_url, commitSha: commit!.data.sha, cancelled: false };
 }
 
 /** Creates or updates one file with the Contents API, fetching the existing SHA first. */

@@ -1,4 +1,10 @@
-# GitHub Manager — v0.16.0
+# GitHub Manager — v0.19.0
+
+**v0.19.0 adds an offline cache: your lists open instantly and stay visible without a connection.**
+
+**v0.18.0 adds a Gists manager and a collaborators/access tab (reconnect once to grant the `gist` permission).**
+
+**v0.17.0: pick several ZIP versions of a project and upload them to GitHub in order, one commit per version (Overview > Upload ZIP versions).**
 
 **v0.16.0 keeps you signed in between launches (verified, retrying secure storage with a private-storage fallback) and adds a richer Create repository wizard.**
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Pressable, Switch, Text, TextInput, View, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { clearQueryCache } from '../../src/services/queryPersistence';
 import { Download, History, Gauge, Trash2, Github, LockKeyhole, Palette, Info, Bell, ShieldCheck, ChevronRight, LogOut, ExternalLink, CheckCircle2, CircleAlert, X } from 'lucide-react-native';
 import { Screen } from '../../src/components/Screen';
 import { SectionTitle } from '../../src/components/SectionTitle';
@@ -34,8 +36,9 @@ export default function Settings() {
   const [deviceAuth, setDeviceAuth] = useState<DeviceAuthorization | null>(null);
   const [authStatus, setAuthStatus] = useState('');
   const attemptId = useRef(0);
-  const { defaultCommitMessage, setDefaultCommitMessage, confirmDestructive, setConfirmDestructive, history, clearHistory, favorites, resetAll, downloadFolder, setDownloadFolder } = usePrefsStore();
+  const { defaultCommitMessage, setDefaultCommitMessage, confirmDestructive, setConfirmDestructive, history, clearHistory, favorites, resetAll, downloadFolder, setDownloadFolder, offlineCache, setOfflineCache } = usePrefsStore();
   const accessToken = useAuthStore((state) => state.accessToken);
+  const queryClient = useQueryClient();
   const [rate, setRate] = useState('');
 
   const checkRate = async () => {
@@ -202,6 +205,11 @@ export default function Settings() {
       <View style={styles.prefCard}>
         <Text style={styles.rowTitle}>Default commit message</Text>
         <TextInput value={defaultCommitMessage} onChangeText={setDefaultCommitMessage} placeholder="Update project files" placeholderTextColor={colors.subtle} style={styles.prefInput} />
+        <View style={styles.prefSwitch}>
+          <View style={{ flex: 1, gap: 3 }}><Text style={styles.rowTitle}>Offline cache</Text><Text style={styles.rowDetail}>Show repositories, issues and notifications instantly and without a connection. Stored privately on this phone; deleted when you disconnect.</Text></View>
+          <Switch value={offlineCache} onValueChange={setOfflineCache} trackColor={{ false: colors.border, true: '#5364A6' }} thumbColor={offlineCache ? '#B4BEFF' : '#C5CCDA'} />
+        </View>
+        <Pressable onPress={() => Alert.alert('Clear saved data?', 'The offline cache is removed and reloaded from GitHub when you are online.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Clear', style: 'destructive', onPress: () => { queryClient.clear(); void clearQueryCache(); } }])}><Text style={styles.noticeAction}>Clear offline data</Text></Pressable>
         <View style={styles.prefSwitch}>
           <View style={{ flex: 1, gap: 3 }}><Text style={styles.rowTitle}>Confirm destructive actions</Text><Text style={styles.rowDetail}>Ask before deleting files and branches.</Text></View>
           <Switch value={confirmDestructive} onValueChange={setConfirmDestructive} trackColor={{ false: colors.border, true: '#5364A6' }} thumbColor={confirmDestructive ? '#B4BEFF' : '#C5CCDA'} />

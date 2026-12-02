@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.19.0 — Offline cache
+- Repository lists, repository details, branches, issues, pull requests, releases, workflow runs, notifications, starred repositories and gists are saved on the phone and shown **instantly on launch and without a connection**, then refreshed from GitHub when online.
+- Safe by design: the access token is never written to the cache (the cache is refused if it would contain it), the cache belongs to one account and is discarded for another, file contents and other large data are not cached, entries older than 14 days are ignored, and everything is deleted when you disconnect.
+- Settings: **Offline cache** switch (on by default) and **Clear offline data**.
+- No new dependencies.
+
+## 0.18.0 — Gists and repository access
+- **Gists** (Overview quick action): list your gists, create public or secret gists, view and edit files, add or delete files, change the description, delete a gist, open on GitHub. Gists need GitHub's `gist` permission: the app now requests it, and if your current sign-in lacks it the Gists screen explains and offers **Reconnect** (disconnect and connect again once).
+- **Access tab** (repository admins): see everyone with access, invite collaborators with a role (Read, Triage, Write, Maintain, Admin), change roles, remove people, and see or cancel pending invitations.
+- No new dependencies.
+
+## 0.17.0 — Upload several ZIP versions in order
+- New screen **Upload ZIP versions** (Overview quick action): select many ZIP files at once, each a different version of a project, and upload them in order, **one commit per version**.
+- Versions are detected from the file names (v1, 1.2.0, 2.0-rc1, …) and sorted naturally (v2 before v10, 1.9.1 before 1.10.0, release candidates before finals). You can edit each version, re-sort by version or name, and reorder with the arrows.
+- Three ways to apply each version: **Replace (mirror)** — the branch equals each ZIP exactly, files removed between versions are deleted in the same commit; **Add on top** — add/overwrite only; **Separate folders** — each version in its own folder (pattern like `v{version}`).
+- Commit message pattern (`Version {version}`), optional **tag** or **tag + release** per version created at that version's commit.
+- Safety: files with likely passwords/tokens are left out, secret files stay excluded, a failed version stops the run (retry or skip it), Stop cancels without a half-made commit, duplicate versions are rejected when they would clash on folder or tag names, and mirror mode never deletes a file whose upload failed.
+- Engine: `uploadProject` gained `replaceMode`; `pickZipFiles` for multi-select; shared `RepoBranchPicker`; `src/utils/versionUtils.ts`. No new dependencies.
+
 ## 0.16.0 — Saved sign-in fix and repository creation wizard
 - **Fixed: GitHub login was required on every app open.** Causes found and fixed:
   - The whole GitHub profile response (about 2 KB) was stored next to the token in secure storage; only a small profile is stored now.
